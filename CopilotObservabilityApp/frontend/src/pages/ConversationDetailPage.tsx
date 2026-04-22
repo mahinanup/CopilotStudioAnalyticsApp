@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import {
-  ArrowLeft, Bot, User, Clock, Calendar, Hash, Zap,
+  ArrowLeft, Bot, User, Clock, Calendar, Hash, Zap, Timer, Gauge,
   GitBranch, Play, CheckCircle, Brain, MessageSquare,
 } from "lucide-react";
 import { api } from "../api";
@@ -100,6 +100,35 @@ export default function ConversationDetailPage() {
       };
     });
 
+  // Compute total conversation time (first message → last message)
+  const messageTimestamps = messages
+    .map((m) => m.timestamp)
+    .filter((t): t is number => t != null && t > 0)
+    .sort((a, b) => a - b);
+  const totalConversationTimeSec =
+    messageTimestamps.length >= 2
+      ? messageTimestamps[messageTimestamps.length - 1] - messageTimestamps[0]
+      : null;
+
+  // Compute average agent response time
+  // For each user message followed by a bot message, measure the gap
+  const sortedMessages = [...messages]
+    .filter((m) => m.timestamp != null && m.timestamp > 0)
+    .sort((a, b) => (a.timestamp ?? 0) - (b.timestamp ?? 0));
+  const agentResponseTimes: number[] = [];
+  for (let i = 0; i < sortedMessages.length - 1; i++) {
+    const curr = sortedMessages[i];
+    const next = sortedMessages[i + 1];
+    // user message followed by bot response
+    if (curr.from?.role !== 0 && next.from?.role === 0 && curr.timestamp && next.timestamp) {
+      agentResponseTimes.push(next.timestamp - curr.timestamp);
+    }
+  }
+  const avgAgentResponseSec =
+    agentResponseTimes.length > 0
+      ? agentResponseTimes.reduce((a, b) => a + b, 0) / agentResponseTimes.length
+      : null;
+
   return (
     <div className="page">
       <button className="back-button" onClick={() => navigate("/conversations")}>
@@ -128,6 +157,16 @@ export default function ConversationDetailPage() {
             <OverviewPill icon={<Zap size={14} />} label="Outcome" value={String(sessionInfo.outcome ?? "—")} />
           </>
         )}
+        <OverviewPill
+          icon={<Timer size={14} />}
+          label="Total Time"
+          value={totalConversationTimeSec != null ? formatDuration(totalConversationTimeSec) : undefined}
+        />
+        <OverviewPill
+          icon={<Gauge size={14} />}
+          label="Avg Agent Response"
+          value={avgAgentResponseSec != null ? formatDuration(avgAgentResponseSec) : undefined}
+        />
       </div>
 
       <div className="conv-detail-layout">
@@ -221,4 +260,15 @@ function friendlyName(taskDialogId: string): string {
   const parts = taskDialogId.split(".");
   const last = parts[parts.length - 1] ?? taskDialogId;
   return last.replace(/([A-Z])/g, " $1").trim();
+}
+
+function formatDuration(seconds: number): string {
+  if (seconds < 1) return `${Math.round(seconds * 1000)}ms`;
+  if (seconds < 60) return `${seconds.toFixed(1)}s`;
+  const mins = Math.floor(seconds / 60);
+  const secs = Math.round(seconds % 60);
+  if (mins < 60) return `${mins}m ${secs}s`;
+  const hrs = Math.floor(mins / 60);
+  const remMins = mins % 60;
+  return `${hrs}h ${remMins}m`;
 }
