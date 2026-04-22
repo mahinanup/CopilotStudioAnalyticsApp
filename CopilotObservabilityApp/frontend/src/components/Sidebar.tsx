@@ -7,7 +7,10 @@ import {
   Zap,
   Brain,
   Settings,
+  Sun,
+  Moon,
 } from "lucide-react";
+import { useTheme } from "../useTheme";
 
 const navItems = [
   { to: "/connection", icon: Settings, label: "Connection" },
@@ -20,6 +23,8 @@ const navItems = [
 ];
 
 export default function Sidebar() {
+  const { theme, toggle } = useTheme();
+
   return (
     <aside className="sidebar">
       <div className="sidebar-header">
@@ -41,6 +46,12 @@ export default function Sidebar() {
           </NavLink>
         ))}
       </nav>
+      <div className="sidebar-footer">
+        <button className="theme-toggle" onClick={toggle} title={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}>
+          {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
+          <span>{theme === "dark" ? "Light Mode" : "Dark Mode"}</span>
+        </button>
+      </div>
     </aside>
   );
 }

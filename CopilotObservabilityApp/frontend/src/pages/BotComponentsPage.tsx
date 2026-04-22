@@ -209,8 +209,8 @@ export default function BotComponentsPage() {
               const Icon = cfg.icon;
               return (
                 <div key={type} className="stat-card">
-                  <div className="stat-card-icon">
-                    <Icon size={28} color={cfg.color} />
+                  <div className="stat-card-icon" style={{ background: `${cfg.color}12`, color: cfg.color }}>
+                    <Icon size={24} />
                   </div>
                   <div className="stat-card-content">
                     <span className="stat-card-value">{count}</span>

@@ -15,6 +15,17 @@ import { api } from "../api";
 import type { DashboardSummary } from "../types";
 import StatCard from "../components/StatCard";
 
+const tooltipStyle = () => ({
+  background: getComputedStyle(document.documentElement).getPropertyValue("--bg-card").trim(),
+  border: `1px solid ${getComputedStyle(document.documentElement).getPropertyValue("--border").trim()}`,
+  borderRadius: 10,
+  boxShadow: getComputedStyle(document.documentElement).getPropertyValue("--shadow-lg").trim(),
+});
+const labelStyle = () => ({ color: getComputedStyle(document.documentElement).getPropertyValue("--text-secondary").trim(), fontSize: 12, marginBottom: 4 });
+const itemStyle = () => ({ color: getComputedStyle(document.documentElement).getPropertyValue("--text-primary").trim(), fontSize: 13 });
+const axisColor = () => getComputedStyle(document.documentElement).getPropertyValue("--text-muted").trim();
+const gridColor = () => getComputedStyle(document.documentElement).getPropertyValue("--border").trim();
+
 export default function DashboardPage() {
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [loading, setLoading] = useState(true);
@@ -63,14 +74,11 @@ export default function DashboardPage() {
           {summary.conversationTrends.length > 0 ? (
             <ResponsiveContainer width="100%" height={300}>
               <LineChart data={summary.conversationTrends}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#374151" />
-                <XAxis dataKey="date" stroke="#9ca3af" fontSize={12} />
-                <YAxis stroke="#9ca3af" fontSize={12} />
-                <Tooltip
-                  contentStyle={{ background: "#1f2937", border: "1px solid #374151", borderRadius: 8 }}
-                  labelStyle={{ color: "#e5e7eb" }}
-                />
-                <Line type="monotone" dataKey="count" stroke="#6366f1" strokeWidth={2} dot={{ fill: "#6366f1" }} />
+                <CartesianGrid strokeDasharray="3 3" stroke={gridColor()} />
+                <XAxis dataKey="date" stroke={axisColor()} fontSize={11} tickLine={false} axisLine={false} />
+                <YAxis stroke={axisColor()} fontSize={11} tickLine={false} axisLine={false} />
+                <Tooltip contentStyle={tooltipStyle()} labelStyle={labelStyle()} itemStyle={itemStyle()} />
+                <Line type="monotone" dataKey="count" stroke="#6366f1" strokeWidth={2.5} dot={{ fill: "#6366f1", r: 3, strokeWidth: 0 }} activeDot={{ r: 5, fill: "#818cf8", strokeWidth: 0 }} />
               </LineChart>
             </ResponsiveContainer>
           ) : (
@@ -83,14 +91,11 @@ export default function DashboardPage() {
           {summary.botConversationCounts.length > 0 ? (
             <ResponsiveContainer width="100%" height={300}>
               <BarChart data={summary.botConversationCounts}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#374151" />
-                <XAxis dataKey="botName" stroke="#9ca3af" fontSize={11} angle={-20} textAnchor="end" height={60} />
-                <YAxis stroke="#9ca3af" fontSize={12} />
-                <Tooltip
-                  contentStyle={{ background: "#1f2937", border: "1px solid #374151", borderRadius: 8 }}
-                  labelStyle={{ color: "#e5e7eb" }}
-                />
-                <Bar dataKey="count" fill="#06b6d4" radius={[4, 4, 0, 0]} />
+                <CartesianGrid strokeDasharray="3 3" stroke={gridColor()} />
+                <XAxis dataKey="botName" stroke={axisColor()} fontSize={10} angle={-20} textAnchor="end" height={60} tickLine={false} axisLine={false} />
+                <YAxis stroke={axisColor()} fontSize={11} tickLine={false} axisLine={false} />
+                <Tooltip contentStyle={tooltipStyle()} labelStyle={labelStyle()} itemStyle={itemStyle()} />
+                <Bar dataKey="count" fill="#6366f1" radius={[6, 6, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           ) : (

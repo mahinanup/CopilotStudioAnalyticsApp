@@ -15,13 +15,12 @@ export default function StatCard({ title, value, icon, color, link }: StatCardPr
   return (
     <div
       className={`stat-card${link ? " stat-card-clickable" : ""}`}
-      style={{ borderLeft: `4px solid ${color}` }}
       onClick={link ? () => navigate(link) : undefined}
       role={link ? "link" : undefined}
       tabIndex={link ? 0 : undefined}
       onKeyDown={link ? (e) => { if (e.key === "Enter" || e.key === " ") navigate(link); } : undefined}
     >
-      <div className="stat-card-icon" style={{ color }}>{icon}</div>
+      <div className="stat-card-icon" style={{ background: `${color}12`, color }}>{icon}</div>
       <div className="stat-card-content">
         <span className="stat-card-value">{value}</span>
         <span className="stat-card-title">{title}</span>
