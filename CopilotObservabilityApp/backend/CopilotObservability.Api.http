@@ -1,0 +1,6 @@
+@CopilotObservability.Api_HostAddress = http://localhost:5208
+
+GET {{CopilotObservability.Api_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

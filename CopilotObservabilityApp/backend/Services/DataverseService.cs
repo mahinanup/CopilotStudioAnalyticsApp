@@ -1,0 +1,416 @@
+using System.Net.Http.Headers;
+using System.Text.Json;
+using CopilotObservability.Api.Configuration;
+using CopilotObservability.Api.Models;
+using Microsoft.Identity.Client;
+
+namespace CopilotObservability.Api.Services;
+
+public interface IDataverseService
+{
+    Task<List<Bot>> GetBotsAsync(DataverseSettings creds, int top = 50);
+    Task<List<ConversationTranscript>> GetConversationTranscriptsAsync(DataverseSettings creds, int top = 100, string? botId = null);
+    Task<List<BotComponent>> GetBotComponentsAsync(DataverseSettings creds, int top = 100, string? botId = null);
+    Task<List<AiPluginOperation>> GetAiPluginOperationsAsync(DataverseSettings creds, int top = 100);
+    Task<List<AiEvent>> GetAiEventsAsync(DataverseSettings creds, int top = 100, string? botId = null);
+    Task<List<AiModel>> GetAiModelsAsync(DataverseSettings creds, int top = 50);
+    Task<DashboardSummary> GetDashboardSummaryAsync(DataverseSettings creds);
+}
+
+public class DataverseService(IHttpClientFactory httpClientFactory, ILogger<DataverseService> logger) : IDataverseService
+{
+    private async Task<string> GetAccessTokenAsync(DataverseSettings creds)
+    {
+        var msalClient = ConfidentialClientApplicationBuilder
+            .Create(creds.ClientId)
+            .WithClientSecret(creds.ClientSecret)
+            .WithAuthority(new Uri($"https://login.microsoftonline.com/{creds.TenantId}"))
+            .Build();
+
+        var scope = $"{creds.EnvironmentUrl.TrimEnd('/')}/.default";
+        var result = await msalClient.AcquireTokenForClient(new[] { scope }).ExecuteAsync();
+        return result.AccessToken;
+    }
+
+    private async Task<JsonElement> QueryDataverseAsync(DataverseSettings creds, string query, string? token = null)
+    {
+        token ??= await GetAccessTokenAsync(creds);
+        var client = httpClientFactory.CreateClient();
+        client.BaseAddress = new Uri($"{creds.EnvironmentUrl.TrimEnd('/')}/api/data/v9.2/");
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        client.DefaultRequestHeaders.Accept.Clear();
+        client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        client.DefaultRequestHeaders.Add("OData-MaxVersion", "4.0");
+        client.DefaultRequestHeaders.Add("OData-Version", "4.0");
+        client.DefaultRequestHeaders.Add("Prefer", "odata.include-annotations=\"*\"");
+
+        var response = await client.GetAsync(query);
+        response.EnsureSuccessStatusCode();
+
+        var json = await response.Content.ReadAsStringAsync();
+        return JsonSerializer.Deserialize<JsonElement>(json);
+    }
+
+    private static int GetODataCount(JsonElement data)
+    {
+        if (data.ValueKind == JsonValueKind.Undefined || data.ValueKind == JsonValueKind.Null)
+            return 0;
+        if (data.TryGetProperty("@odata.count", out var countProp) && countProp.ValueKind == JsonValueKind.Number)
+            return countProp.GetInt32();
+        if (data.TryGetProperty("value", out var vals))
+            return vals.GetArrayLength();
+        return 0;
+    }
+
+    public async Task<List<Bot>> GetBotsAsync(DataverseSettings creds, int top = 50)
+    {
+        try
+        {
+            var data = await QueryDataverseAsync(creds,
+                $"bots?$select=botid,name,schemaname,language,statuscode,createdon,modifiedon" +
+                $"&$top={top}&$orderby=createdon desc");
+
+            return ParseBots(data);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Error fetching bots from Dataverse");
+            return [];
+        }
+    }
+
+    public async Task<List<ConversationTranscript>> GetConversationTranscriptsAsync(DataverseSettings creds, int top = 100, string? botId = null)
+    {
+        try
+        {
+            var filter = string.IsNullOrEmpty(botId) ? "" : $"&$filter=_bot_conversationtranscriptid_value eq '{botId}'";
+            var data = await QueryDataverseAsync(creds,
+                $"conversationtranscripts?$top={top}&$orderby=createdon desc{filter}");
+
+            return ParseConversationTranscripts(data);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Error fetching conversation transcripts from Dataverse");
+            return [];
+        }
+    }
+
+    public async Task<List<BotComponent>> GetBotComponentsAsync(DataverseSettings creds, int top = 100, string? botId = null)
+    {
+        try
+        {
+            var filter = string.IsNullOrEmpty(botId) ? "" : $"&$filter=_botid_value eq '{botId}'";
+            var data = await QueryDataverseAsync(creds,
+                $"botcomponents?$select=botcomponentid,name,schemaname,componenttype,description,createdon,modifiedon" +
+                $"&$top={top}&$orderby=createdon desc{filter}");
+
+            return ParseBotComponents(data);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Error fetching bot components from Dataverse");
+            return [];
+        }
+    }
+
+    public async Task<List<AiPluginOperation>> GetAiPluginOperationsAsync(DataverseSettings creds, int top = 100)
+    {
+        try
+        {
+            var data = await QueryDataverseAsync(creds,
+                $"aipluginoperations?$select=aipluginoperationid,name,operationid,description,entity,createdon,modifiedon,statuscode" +
+                $"&$top={top}&$orderby=createdon desc");
+
+            return ParseAiPluginOperations(data);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Error fetching AI plugin operations from Dataverse");
+            return [];
+        }
+    }
+
+    public async Task<List<AiEvent>> GetAiEventsAsync(DataverseSettings creds, int top = 100, string? botId = null)
+    {
+        try
+        {
+            var filter = string.IsNullOrEmpty(botId) ? "" : $"&$filter=_botid_value eq '{botId}'";
+            var data = await QueryDataverseAsync(creds,
+                $"aievents?$select=aieventid,name,eventtype,conversationid,data,createdon,statuscode" +
+                $"&$top={top}&$orderby=createdon desc{filter}");
+
+            return ParseAiEvents(data);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Error fetching AI events from Dataverse");
+            return [];
+        }
+    }
+
+    public async Task<List<AiModel>> GetAiModelsAsync(DataverseSettings creds, int top = 50)
+    {
+        try
+        {
+            var data = await QueryDataverseAsync(creds,
+                $"msdyn_aimodels?$select=msdyn_aimodelid,msdyn_name,msdyn_modelcreationcontext,createdon,modifiedon,statuscode" +
+                $"&$top={top}&$orderby=createdon desc");
+
+            return ParseAiModels(data);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Error fetching AI models from Dataverse");
+            return [];
+        }
+    }
+
+    public async Task<DashboardSummary> GetDashboardSummaryAsync(DataverseSettings creds)
+    {
+        // Get one token and reuse across all queries
+        var token = await GetAccessTokenAsync(creds);
+
+        // Safe query helper: returns default JsonElement on failure (table may not exist)
+        async Task<JsonElement> SafeQueryAsync(string query)
+        {
+            try { return await QueryDataverseAsync(creds, query, token); }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "Dashboard query failed: {Query}", query);
+                return default;
+            }
+        }
+
+        // Use $count=true&$top=1 with minimal $select for tables that only need totals (fast)
+        var botsCountTask = SafeQueryAsync("bots?$count=true&$top=1&$select=botid");
+        var modelsCountTask = SafeQueryAsync("msdyn_aimodels?$count=true&$top=1&$select=msdyn_aimodelid");
+        var eventsCountTask = SafeQueryAsync("aievents?$count=true&$top=1&$select=aieventid");
+        var componentsCountTask = SafeQueryAsync("botcomponents?$count=true&$top=1&$select=botcomponentid");
+        var pluginsCountTask = SafeQueryAsync("aipluginoperations?$count=true&$top=1&$select=aipluginoperationid");
+
+        // For conversations: fetch without $select to get FormattedValue annotations (bot name)
+        var transcriptsTask = SafeQueryAsync("conversationtranscripts?$top=1000&$orderby=createdon desc");
+
+        await Task.WhenAll(botsCountTask, modelsCountTask, eventsCountTask, componentsCountTask, pluginsCountTask, transcriptsTask);
+
+        var transcriptsData = await transcriptsTask;
+        var transcripts = transcriptsData.ValueKind != JsonValueKind.Undefined
+            ? ParseConversationTranscripts(transcriptsData)
+            : new List<ConversationTranscript>();
+
+        // Build conversation trends (last 30 days)
+        var trends = transcripts
+            .Where(t => t.CreatedOn.HasValue && t.CreatedOn.Value >= DateTime.UtcNow.AddDays(-30))
+            .GroupBy(t => t.CreatedOn!.Value.ToString("yyyy-MM-dd"))
+            .Select(g => new ConversationTrend { Date = g.Key, Count = g.Count() })
+            .OrderBy(t => t.Date)
+            .ToList();
+
+        // Build bot conversation counts
+        var botCounts = transcripts
+            .Where(t => !string.IsNullOrEmpty(t.BotName))
+            .GroupBy(t => t.BotName!)
+            .Select(g => new BotConversationCount { BotName = g.Key, Count = g.Count() })
+            .OrderByDescending(b => b.Count)
+            .Take(10)
+            .ToList();
+
+        return new DashboardSummary
+        {
+            TotalBots = GetODataCount(await botsCountTask),
+            TotalConversations = transcripts.Count > 0 ? transcripts.Count : GetODataCount(transcriptsData),
+            TotalAiModels = GetODataCount(await modelsCountTask),
+            TotalAiEvents = GetODataCount(await eventsCountTask),
+            TotalBotComponents = GetODataCount(await componentsCountTask),
+            TotalAiPluginOperations = GetODataCount(await pluginsCountTask),
+            ConversationTrends = trends,
+            BotConversationCounts = botCounts
+        };
+    }
+
+    #region Parsers
+
+    private static List<Bot> ParseBots(JsonElement data)
+    {
+        var results = new List<Bot>();
+        if (data.TryGetProperty("value", out var values))
+        {
+            foreach (var item in values.EnumerateArray())
+            {
+                results.Add(new Bot
+                {
+                    Id = item.GetStringOrDefault("botid"),
+                    Name = item.GetStringOrDefault("name"),
+                    SchemaName = item.GetStringOrDefault("schemaname"),
+                    Language = item.GetStringOrDefault("language"),
+                    Status = item.GetFormattedValue("statuscode"),
+                    CreatedOn = item.GetDateTimeOrDefault("createdon"),
+                    ModifiedOn = item.GetDateTimeOrDefault("modifiedon"),
+                    Owner = item.GetFormattedValue("_ownerid_value")
+                });
+            }
+        }
+        return results;
+    }
+
+    private static List<ConversationTranscript> ParseConversationTranscripts(JsonElement data)
+    {
+        var results = new List<ConversationTranscript>();
+        if (data.TryGetProperty("value", out var values))
+        {
+            foreach (var item in values.EnumerateArray())
+            {
+                var botId = item.GetStringOrDefault("_bot_conversationtranscriptid_value");
+                var botName = item.GetFormattedValue("_bot_conversationtranscriptid_value");
+                var channel = item.GetFormattedValue("schematype")
+                    ?? item.GetStringOrDefault("schematype");
+
+                results.Add(new ConversationTranscript
+                {
+                    Id = item.GetStringOrDefault("conversationtranscriptid"),
+                    BotId = botId,
+                    BotName = botName,
+                    Channel = channel,
+                    SchemaName = item.GetStringOrDefault("name"),
+                    ConversationStartTime = item.GetDateTimeOrDefault("conversationstarttime"),
+                    CreatedOn = item.GetDateTimeOrDefault("createdon"),
+                    Metadata = item.GetStringOrDefault("metadata")
+                });
+            }
+        }
+        return results;
+    }
+
+    private static List<BotComponent> ParseBotComponents(JsonElement data)
+    {
+        var results = new List<BotComponent>();
+        if (data.TryGetProperty("value", out var values))
+        {
+            foreach (var item in values.EnumerateArray())
+            {
+                results.Add(new BotComponent
+                {
+                    Id = item.GetStringOrDefault("botcomponentid"),
+                    Name = item.GetStringOrDefault("name"),
+                    SchemaName = item.GetStringOrDefault("schemaname"),
+                    ComponentType = item.GetFormattedValue("componenttype"),
+                    BotId = item.GetStringOrDefault("_botid_value"),
+                    Description = item.GetStringOrDefault("description"),
+                    CreatedOn = item.GetDateTimeOrDefault("createdon"),
+                    ModifiedOn = item.GetDateTimeOrDefault("modifiedon")
+                });
+            }
+        }
+        return results;
+    }
+
+    private static List<AiPluginOperation> ParseAiPluginOperations(JsonElement data)
+    {
+        var results = new List<AiPluginOperation>();
+        if (data.TryGetProperty("value", out var values))
+        {
+            foreach (var item in values.EnumerateArray())
+            {
+                results.Add(new AiPluginOperation
+                {
+                    Id = item.GetStringOrDefault("aipluginoperationid"),
+                    Name = item.GetStringOrDefault("name"),
+                    OperationType = item.GetStringOrDefault("operationid"),
+                    Description = item.GetStringOrDefault("description"),
+                    AiPluginId = item.GetStringOrDefault("_aipluginid_value"),
+                    Entity = item.GetStringOrDefault("entity"),
+                    CreatedOn = item.GetDateTimeOrDefault("createdon"),
+                    ModifiedOn = item.GetDateTimeOrDefault("modifiedon"),
+                    Status = item.GetIntOrDefault("statuscode")
+                });
+            }
+        }
+        return results;
+    }
+
+    private static List<AiEvent> ParseAiEvents(JsonElement data)
+    {
+        var results = new List<AiEvent>();
+        if (data.TryGetProperty("value", out var values))
+        {
+            foreach (var item in values.EnumerateArray())
+            {
+                results.Add(new AiEvent
+                {
+                    Id = item.GetStringOrDefault("aieventid"),
+                    Name = item.GetStringOrDefault("name"),
+                    EventType = item.GetStringOrDefault("eventtype"),
+                    BotId = item.GetStringOrDefault("_botid_value"),
+                    ConversationId = item.GetStringOrDefault("conversationid"),
+                    Data = item.GetStringOrDefault("data"),
+                    CreatedOn = item.GetDateTimeOrDefault("createdon"),
+                    StatusCode = item.GetIntOrDefault("statuscode")
+                });
+            }
+        }
+        return results;
+    }
+
+    private static List<AiModel> ParseAiModels(JsonElement data)
+    {
+        var results = new List<AiModel>();
+        if (data.TryGetProperty("value", out var values))
+        {
+            foreach (var item in values.EnumerateArray())
+            {
+                results.Add(new AiModel
+                {
+                    Id = item.GetStringOrDefault("msdyn_aimodelid"),
+                    Name = item.GetStringOrDefault("msdyn_name"),
+                    ModelType = item.GetStringOrDefault("msdyn_modelcreationcontext"),
+                    CreatedOn = item.GetDateTimeOrDefault("createdon"),
+                    ModifiedOn = item.GetDateTimeOrDefault("modifiedon"),
+                    Status = item.GetIntOrDefault("statuscode"),
+                    Owner = item.GetFormattedValue("_ownerid_value")
+                });
+            }
+        }
+        return results;
+    }
+
+    #endregion
+}
+
+internal static class JsonElementExtensions
+{
+    public static string GetStringOrDefault(this JsonElement element, string propertyName)
+    {
+        if (element.TryGetProperty(propertyName, out var prop) && prop.ValueKind == JsonValueKind.String)
+            return prop.GetString() ?? string.Empty;
+        return string.Empty;
+    }
+
+    public static DateTime? GetDateTimeOrDefault(this JsonElement element, string propertyName)
+    {
+        if (element.TryGetProperty(propertyName, out var prop) && prop.ValueKind == JsonValueKind.String)
+        {
+            if (DateTime.TryParse(prop.GetString(), out var dt))
+                return dt;
+        }
+        return null;
+    }
+
+    public static int? GetIntOrDefault(this JsonElement element, string propertyName)
+    {
+        if (element.TryGetProperty(propertyName, out var prop))
+        {
+            if (prop.ValueKind == JsonValueKind.Number)
+                return prop.GetInt32();
+        }
+        return null;
+    }
+
+    public static string? GetFormattedValue(this JsonElement element, string propertyName)
+    {
+        var formattedKey = $"{propertyName}@OData.Community.Display.V1.FormattedValue";
+        if (element.TryGetProperty(formattedKey, out var prop) && prop.ValueKind == JsonValueKind.String)
+            return prop.GetString();
+        return null;
+    }
+}
