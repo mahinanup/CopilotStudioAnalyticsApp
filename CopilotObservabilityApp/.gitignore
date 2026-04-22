@@ -2,6 +2,8 @@
 backend/bin/
 backend/obj/
 backend/appsettings.Development.json
+backend/publish/
+backend/deploy.zip
 
 # Frontend
 frontend/node_modules/
