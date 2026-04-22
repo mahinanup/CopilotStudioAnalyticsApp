@@ -50,13 +50,17 @@ export interface AiPluginOperation {
 
 export interface AiEvent {
   id: string;
-  name?: string;
-  eventType?: string;
-  botId?: string;
-  conversationId?: string;
-  data?: string;
+  aiModelId?: string;
+  aiModelName?: string;
+  consumptionSource?: string;
+  dataInfo?: string;
+  dataType?: string;
+  eventData?: string;
+  output?: string;
+  dataInfoFile?: string;
+  outputFile?: string;
   createdOn?: string;
-  statusCode?: number;
+  processingStatus?: number;
 }
 
 export interface AiModel {

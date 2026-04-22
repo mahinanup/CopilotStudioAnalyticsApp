@@ -136,7 +136,7 @@ public class DataverseService(IHttpClientFactory httpClientFactory, ILogger<Data
     {
         try
         {
-            var filter = string.IsNullOrEmpty(botId) ? "" : $"&$filter=_botid_value eq '{botId}'";
+            var filter = string.IsNullOrEmpty(botId) ? "" : $"&$filter=_parentbotid_value eq '{botId}'";
             var data = await QueryDataverseAsync(creds,
                 $"botcomponents?$select=botcomponentid,name,schemaname,componenttype,description,createdon,modifiedon" +
                 $"&$top={top}&$orderby=createdon desc{filter}");
@@ -171,10 +171,9 @@ public class DataverseService(IHttpClientFactory httpClientFactory, ILogger<Data
     {
         try
         {
-            var filter = string.IsNullOrEmpty(botId) ? "" : $"&$filter=_botid_value eq '{botId}'";
             var data = await QueryDataverseAsync(creds,
-                $"aievents?$select=aieventid,name,eventtype,conversationid,data,createdon,statuscode" +
-                $"&$top={top}&$orderby=createdon desc{filter}");
+                $"msdyn_aievents?$select=msdyn_aieventid,_msdyn_aimodelid_value,msdyn_consumptionsource,msdyn_datainfo,msdyn_datatype,msdyn_eventdata,msdyn_output,msdyn_datainfofile,msdyn_outputfile,createdon,msdyn_processingstatus" +
+                $"&$top={top}&$orderby=createdon desc");
 
             return ParseAiEvents(data);
         }
@@ -221,7 +220,7 @@ public class DataverseService(IHttpClientFactory httpClientFactory, ILogger<Data
         // Fetch bots with names (for bot conversation counts mapping) + count
         var botsTask = SafeQueryAsync("bots?$count=true&$select=botid,name&$top=500");
         var modelsCountTask = SafeQueryAsync("msdyn_aimodels?$count=true&$top=1&$select=msdyn_aimodelid");
-        var eventsCountTask = SafeQueryAsync("aievents?$count=true&$top=1&$select=aieventid");
+        var eventsCountTask = SafeQueryAsync("msdyn_aievents?$count=true&$top=1&$select=msdyn_aieventid");
         var componentsCountTask = SafeQueryAsync("botcomponents?$count=true&$top=1&$select=botcomponentid");
         var pluginsCountTask = SafeQueryAsync("aipluginoperations?$count=true&$top=1&$select=aipluginoperationid");
 
@@ -398,14 +397,18 @@ public class DataverseService(IHttpClientFactory httpClientFactory, ILogger<Data
             {
                 results.Add(new AiEvent
                 {
-                    Id = item.GetStringOrDefault("aieventid"),
-                    Name = item.GetStringOrDefault("name"),
-                    EventType = item.GetStringOrDefault("eventtype"),
-                    BotId = item.GetStringOrDefault("_botid_value"),
-                    ConversationId = item.GetStringOrDefault("conversationid"),
-                    Data = item.GetStringOrDefault("data"),
+                    Id = item.GetStringOrDefault("msdyn_aieventid"),
+                    AiModelId = item.GetStringOrDefault("_msdyn_aimodelid_value"),
+                    AiModelName = item.GetFormattedValue("_msdyn_aimodelid_value") ?? item.GetStringOrDefault("_msdyn_aimodelid_value"),
+                    ConsumptionSource = item.GetStringOrDefault("msdyn_consumptionsource"),
+                    DataInfo = item.GetStringOrDefault("msdyn_datainfo"),
+                    DataType = item.GetStringOrDefault("msdyn_datatype"),
+                    EventData = item.GetStringOrDefault("msdyn_eventdata"),
+                    Output = item.GetStringOrDefault("msdyn_output"),
+                    DataInfoFile = item.GetStringOrDefault("msdyn_datainfofile"),
+                    OutputFile = item.GetStringOrDefault("msdyn_outputfile"),
                     CreatedOn = item.GetDateTimeOrDefault("createdon"),
-                    StatusCode = item.GetIntOrDefault("statuscode")
+                    ProcessingStatus = item.GetIntOrDefault("msdyn_processingstatus")
                 });
             }
         }
