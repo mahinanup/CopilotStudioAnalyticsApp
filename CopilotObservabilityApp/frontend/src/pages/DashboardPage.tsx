@@ -28,7 +28,20 @@ export default function DashboardPage() {
       .finally(() => setLoading(false));
   }, []);
 
-  if (loading) return <div className="loading">Loading dashboard...</div>;
+  if (loading) return (
+    <div className="page">
+      <h2 className="page-title">Dashboard</h2>
+      <div className="skeleton-dashboard">
+        {Array.from({ length: 6 }).map((_, i) => (
+          <div className="skeleton-card" key={i} />
+        ))}
+      </div>
+      <div className="loading">
+        <div className="loading-spinner" />
+        <span className="loading-text">Loading dashboard...</span>
+      </div>
+    </div>
+  );
   if (error) return <div className="error">Error: {error}</div>;
   if (!summary) return null;
 
@@ -37,12 +50,12 @@ export default function DashboardPage() {
       <h2 className="page-title">Dashboard</h2>
 
       <div className="stats-grid">
-        <StatCard title="Total Bots" value={summary.totalBots} icon={<Bot size={24} />} color="#6366f1" />
-        <StatCard title="Conversations" value={summary.totalConversations} icon={<MessageSquare size={24} />} color="#06b6d4" />
-        <StatCard title="AI Models" value={summary.totalAiModels} icon={<Brain size={24} />} color="#8b5cf6" />
-        <StatCard title="AI Events" value={summary.totalAiEvents} icon={<Zap size={24} />} color="#f59e0b" />
-        <StatCard title="Bot Components" value={summary.totalBotComponents} icon={<Blocks size={24} />} color="#10b981" />
-        <StatCard title="AI Plugin Ops" value={summary.totalAiPluginOperations} icon={<Plug size={24} />} color="#ef4444" />
+        <StatCard title="Total Bots" value={summary.totalBots} icon={<Bot size={24} />} color="#6366f1" link="/bots" />
+        <StatCard title="Conversations" value={summary.totalConversations} icon={<MessageSquare size={24} />} color="#06b6d4" link="/conversations" />
+        <StatCard title="AI Models" value={summary.totalAiModels} icon={<Brain size={24} />} color="#8b5cf6" link="/ai-models" />
+        <StatCard title="AI Events" value={summary.totalAiEvents} icon={<Zap size={24} />} color="#f59e0b" link="/ai-events" />
+        <StatCard title="Bot Components" value={summary.totalBotComponents} icon={<Blocks size={24} />} color="#10b981" link="/components" />
+        <StatCard title="AI Plugin Ops" value={summary.totalAiPluginOperations} icon={<Plug size={24} />} color="#ef4444" link="/ai-plugins" />
       </div>
 
       <div className="charts-grid">

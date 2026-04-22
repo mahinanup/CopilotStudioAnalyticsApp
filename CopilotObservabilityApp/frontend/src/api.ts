@@ -47,12 +47,15 @@ export const api = {
   getBots: (top = 50) =>
     cachedFetch<Bot[]>(`bots:${top}`, `${API_BASE}/bots?top=${top}`),
 
-  getConversations: (top = 100, botId?: string) => {
+  getConversations: (top = 1000, botId?: string) => {
     const params = new URLSearchParams({ top: top.toString() });
     if (botId) params.set("botId", botId);
     const key = `conversations:${top}:${botId ?? ""}`;
-    return cachedFetch<ConversationTranscript[]>(key, `${API_BASE}/conversations?${params}`);
+    return cachedFetch<{ items: ConversationTranscript[]; totalCount: number }>(key, `${API_BASE}/conversations?${params}`);
   },
+
+  getConversationById: (id: string) =>
+    fetchJson<ConversationTranscript>(`${API_BASE}/conversations/${id}`),
 
   getBotComponents: (top = 100, botId?: string) => {
     const params = new URLSearchParams({ top: top.toString() });

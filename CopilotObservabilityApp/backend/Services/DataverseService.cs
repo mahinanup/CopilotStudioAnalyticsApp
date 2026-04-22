@@ -9,7 +9,8 @@ namespace CopilotObservability.Api.Services;
 public interface IDataverseService
 {
     Task<List<Bot>> GetBotsAsync(DataverseSettings creds, int top = 50);
-    Task<List<ConversationTranscript>> GetConversationTranscriptsAsync(DataverseSettings creds, int top = 100, string? botId = null);
+    Task<(List<ConversationTranscript> Items, int TotalCount)> GetConversationTranscriptsAsync(DataverseSettings creds, int top = 1000, string? botId = null);
+    Task<ConversationTranscript?> GetConversationByIdAsync(DataverseSettings creds, string id);
     Task<List<BotComponent>> GetBotComponentsAsync(DataverseSettings creds, int top = 100, string? botId = null);
     Task<List<AiPluginOperation>> GetAiPluginOperationsAsync(DataverseSettings creds, int top = 100);
     Task<List<AiEvent>> GetAiEventsAsync(DataverseSettings creds, int top = 100, string? botId = null);
@@ -79,20 +80,55 @@ public class DataverseService(IHttpClientFactory httpClientFactory, ILogger<Data
         }
     }
 
-    public async Task<List<ConversationTranscript>> GetConversationTranscriptsAsync(DataverseSettings creds, int top = 100, string? botId = null)
+    public async Task<(List<ConversationTranscript> Items, int TotalCount)> GetConversationTranscriptsAsync(DataverseSettings creds, int top = 1000, string? botId = null)
     {
         try
         {
             var filter = string.IsNullOrEmpty(botId) ? "" : $"&$filter=_bot_conversationtranscriptid_value eq '{botId}'";
             var data = await QueryDataverseAsync(creds,
-                $"conversationtranscripts?$top={top}&$orderby=createdon desc{filter}");
+                $"conversationtranscripts?$count=true&$select=conversationtranscriptid,_bot_conversationtranscriptid_value,schematype,name,conversationstarttime,createdon" +
+                $"&$top={top}&$orderby=createdon desc{filter}");
 
-            return ParseConversationTranscripts(data);
+            var items = ParseConversationTranscripts(data);
+            var totalCount = GetODataCount(data);
+            return (items, totalCount);
         }
         catch (Exception ex)
         {
             logger.LogError(ex, "Error fetching conversation transcripts from Dataverse");
-            return [];
+            return ([], 0);
+        }
+    }
+
+    public async Task<ConversationTranscript?> GetConversationByIdAsync(DataverseSettings creds, string id)
+    {
+        try
+        {
+            var data = await QueryDataverseAsync(creds,
+                $"conversationtranscripts({id})");
+
+            var botId = data.GetStringOrDefault("_bot_conversationtranscriptid_value");
+            var botName = data.GetFormattedValue("_bot_conversationtranscriptid_value");
+            var channel = data.GetFormattedValue("schematype")
+                ?? data.GetStringOrDefault("schematype");
+
+            return new ConversationTranscript
+            {
+                Id = data.GetStringOrDefault("conversationtranscriptid"),
+                BotId = botId,
+                BotName = botName,
+                Channel = channel,
+                ConversationId = data.GetStringOrDefault("conversationid"),
+                Content = data.GetStringOrDefault("content"),
+                SchemaName = data.GetStringOrDefault("name"),
+                ConversationStartTime = data.GetDateTimeOrDefault("conversationstarttime"),
+                CreatedOn = data.GetDateTimeOrDefault("createdon"),
+            };
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Error fetching conversation {Id} from Dataverse", id);
+            return null;
         }
     }
 
@@ -182,22 +218,44 @@ public class DataverseService(IHttpClientFactory httpClientFactory, ILogger<Data
             }
         }
 
-        // Use $count=true&$top=1 with minimal $select for tables that only need totals (fast)
-        var botsCountTask = SafeQueryAsync("bots?$count=true&$top=1&$select=botid");
+        // Fetch bots with names (for bot conversation counts mapping) + count
+        var botsTask = SafeQueryAsync("bots?$count=true&$select=botid,name&$top=500");
         var modelsCountTask = SafeQueryAsync("msdyn_aimodels?$count=true&$top=1&$select=msdyn_aimodelid");
         var eventsCountTask = SafeQueryAsync("aievents?$count=true&$top=1&$select=aieventid");
         var componentsCountTask = SafeQueryAsync("botcomponents?$count=true&$top=1&$select=botcomponentid");
         var pluginsCountTask = SafeQueryAsync("aipluginoperations?$count=true&$top=1&$select=aipluginoperationid");
 
-        // For conversations: fetch without $select to get FormattedValue annotations (bot name)
-        var transcriptsTask = SafeQueryAsync("conversationtranscripts?$top=1000&$orderby=createdon desc");
+        // Dashboard needs dates + bot lookup GUID — use $select to exclude heavy content/metadata blobs
+        var transcriptsTask = SafeQueryAsync(
+            "conversationtranscripts?$select=conversationtranscriptid,createdon,name,conversationstarttime,schematype,_bot_conversationtranscriptid_value&$top=1000&$orderby=createdon desc");
 
-        await Task.WhenAll(botsCountTask, modelsCountTask, eventsCountTask, componentsCountTask, pluginsCountTask, transcriptsTask);
+        await Task.WhenAll(botsTask, modelsCountTask, eventsCountTask, componentsCountTask, pluginsCountTask, transcriptsTask);
+
+        // Build bot ID → name lookup from bots data
+        var botsData = await botsTask;
+        var botNameMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (botsData.ValueKind != JsonValueKind.Undefined && botsData.TryGetProperty("value", out var botValues))
+        {
+            foreach (var bot in botValues.EnumerateArray())
+            {
+                var id = bot.GetStringOrDefault("botid");
+                var name = bot.GetStringOrDefault("name");
+                if (!string.IsNullOrEmpty(id) && !string.IsNullOrEmpty(name))
+                    botNameMap[id] = name;
+            }
+        }
 
         var transcriptsData = await transcriptsTask;
         var transcripts = transcriptsData.ValueKind != JsonValueKind.Undefined
             ? ParseConversationTranscripts(transcriptsData)
             : new List<ConversationTranscript>();
+
+        // Map bot names from the lookup (since $select strips FormattedValue annotations)
+        foreach (var t in transcripts)
+        {
+            if (string.IsNullOrEmpty(t.BotName) && !string.IsNullOrEmpty(t.BotId) && botNameMap.TryGetValue(t.BotId, out var name))
+                t.BotName = name;
+        }
 
         // Build conversation trends (last 30 days)
         var trends = transcripts
@@ -218,7 +276,7 @@ public class DataverseService(IHttpClientFactory httpClientFactory, ILogger<Data
 
         return new DashboardSummary
         {
-            TotalBots = GetODataCount(await botsCountTask),
+            TotalBots = GetODataCount(await botsTask),
             TotalConversations = transcripts.Count > 0 ? transcripts.Count : GetODataCount(transcriptsData),
             TotalAiModels = GetODataCount(await modelsCountTask),
             TotalAiEvents = GetODataCount(await eventsCountTask),
@@ -272,10 +330,10 @@ public class DataverseService(IHttpClientFactory httpClientFactory, ILogger<Data
                     BotId = botId,
                     BotName = botName,
                     Channel = channel,
+                    ConversationId = item.GetStringOrDefault("conversationid"),
                     SchemaName = item.GetStringOrDefault("name"),
                     ConversationStartTime = item.GetDateTimeOrDefault("conversationstarttime"),
                     CreatedOn = item.GetDateTimeOrDefault("createdon"),
-                    Metadata = item.GetStringOrDefault("metadata")
                 });
             }
         }

@@ -9,6 +9,7 @@ interface DataTableProps<T> {
   columns: Column<T>[];
   loading: boolean;
   emptyMessage?: string;
+  onRowClick?: (item: T) => void;
 }
 
 export default function DataTable<T extends Record<string, unknown>>({
@@ -16,9 +17,22 @@ export default function DataTable<T extends Record<string, unknown>>({
   columns,
   loading,
   emptyMessage = "No data available",
+  onRowClick,
 }: DataTableProps<T>) {
   if (loading) {
-    return <div className="loading">Loading...</div>;
+    return (
+      <div className="skeleton-table">
+        {Array.from({ length: 6 }).map((_, i) => (
+          <div className="skeleton-row" key={i}>
+            <div className="skeleton-cell" />
+            <div className="skeleton-cell" />
+            <div className="skeleton-cell" />
+            <div className="skeleton-cell" />
+            <div className="skeleton-cell" />
+          </div>
+        ))}
+      </div>
+    );
   }
 
   if (data.length === 0) {
@@ -37,7 +51,11 @@ export default function DataTable<T extends Record<string, unknown>>({
         </thead>
         <tbody>
           {data.map((item, idx) => (
-            <tr key={idx}>
+            <tr
+              key={idx}
+              className={onRowClick ? "row-clickable" : undefined}
+              onClick={onRowClick ? () => onRowClick(item) : undefined}
+            >
               {columns.map((col) => (
                 <td key={String(col.key)}>
                   {col.render
