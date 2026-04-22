@@ -131,7 +131,7 @@ export default function ConversationDetailPage() {
 
   return (
     <div className="page">
-      <button className="back-button" onClick={() => navigate("/conversations")}>
+      <button className="back-button" onClick={() => navigate(-1)}>
         <ArrowLeft size={16} /> Back to Conversations
       </button>
 

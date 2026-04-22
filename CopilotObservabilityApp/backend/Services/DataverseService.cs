@@ -68,7 +68,7 @@ public class DataverseService(IHttpClientFactory httpClientFactory, ILogger<Data
         try
         {
             var data = await QueryDataverseAsync(creds,
-                $"bots?$select=botid,name,schemaname,language,statuscode,createdon,modifiedon" +
+                $"bots?$select=botid,name,schemaname,statuscode,ismanaged,_ownerid_value,createdon,modifiedon" +
                 $"&$top={top}&$orderby=createdon desc");
 
             return ParseBots(data);
@@ -190,7 +190,7 @@ public class DataverseService(IHttpClientFactory httpClientFactory, ILogger<Data
         try
         {
             var data = await QueryDataverseAsync(creds,
-                $"msdyn_aimodels?$select=msdyn_aimodelid,msdyn_name,msdyn_modelcreationcontext,createdon,modifiedon,statuscode" +
+                $"msdyn_aimodels?$select=msdyn_aimodelid,msdyn_name,ismanaged,_ownerid_value,_msdyn_templateid_value,createdon,modifiedon" +
                 $"&$top={top}&$orderby=createdon desc");
 
             return ParseAiModels(data);
@@ -306,6 +306,8 @@ public class DataverseService(IHttpClientFactory httpClientFactory, ILogger<Data
                     CreatedOn = item.GetDateTimeOrDefault("createdon"),
                     ModifiedOn = item.GetDateTimeOrDefault("modifiedon"),
                     Owner = item.GetFormattedValue("_ownerid_value")
+                        ?? item.GetStringOrDefault("_ownerid_value"),
+                    IsManaged = item.TryGetProperty("ismanaged", out var mgd) && mgd.ValueKind == JsonValueKind.True
                 });
             }
         }
@@ -426,6 +428,10 @@ public class DataverseService(IHttpClientFactory httpClientFactory, ILogger<Data
                     ModifiedOn = item.GetDateTimeOrDefault("modifiedon"),
                     Status = item.GetIntOrDefault("statuscode"),
                     Owner = item.GetFormattedValue("_ownerid_value")
+                        ?? item.GetStringOrDefault("_ownerid_value"),
+                    IsManaged = item.TryGetProperty("ismanaged", out var mgd) && mgd.ValueKind == JsonValueKind.True,
+                    TemplateId = item.GetFormattedValue("_msdyn_templateid_value")
+                        ?? item.GetStringOrDefault("_msdyn_templateid_value")
                 });
             }
         }

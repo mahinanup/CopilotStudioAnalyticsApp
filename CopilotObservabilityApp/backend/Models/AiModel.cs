@@ -10,4 +10,6 @@ public class AiModel
     public DateTime? ModifiedOn { get; set; }
     public int? Status { get; set; }
     public string? Owner { get; set; }
+    public bool? IsManaged { get; set; }
+    public string? TemplateId { get; set; }
 }

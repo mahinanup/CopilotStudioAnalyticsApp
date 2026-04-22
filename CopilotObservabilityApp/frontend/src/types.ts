@@ -8,6 +8,7 @@ export interface Bot {
   createdOn?: string;
   modifiedOn?: string;
   owner?: string;
+  isManaged?: boolean;
 }
 
 export interface ConversationTranscript {
@@ -67,6 +68,8 @@ export interface AiModel {
   modifiedOn?: string;
   status?: number;
   owner?: string;
+  isManaged?: boolean;
+  templateId?: string;
 }
 
 export interface ConversationTrend {

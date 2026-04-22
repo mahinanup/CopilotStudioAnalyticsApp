@@ -10,7 +10,7 @@ import {
   LineChart,
   Line,
 } from "recharts";
-import { Bot, MessageSquare, Brain, Zap, Blocks, Plug } from "lucide-react";
+import { Bot, MessageSquare, Brain, Zap, Blocks } from "lucide-react";
 import { api } from "../api";
 import type { DashboardSummary } from "../types";
 import StatCard from "../components/StatCard";
@@ -55,7 +55,6 @@ export default function DashboardPage() {
         <StatCard title="AI Models" value={summary.totalAiModels} icon={<Brain size={24} />} color="#8b5cf6" link="/ai-models" />
         <StatCard title="AI Events" value={summary.totalAiEvents} icon={<Zap size={24} />} color="#f59e0b" link="/ai-events" />
         <StatCard title="Bot Components" value={summary.totalBotComponents} icon={<Blocks size={24} />} color="#10b981" link="/components" />
-        <StatCard title="AI Plugin Ops" value={summary.totalAiPluginOperations} icon={<Plug size={24} />} color="#ef4444" link="/ai-plugins" />
       </div>
 
       <div className="charts-grid">

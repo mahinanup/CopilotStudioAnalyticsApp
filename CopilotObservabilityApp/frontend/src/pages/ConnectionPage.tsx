@@ -119,6 +119,15 @@ export default function ConnectionPage() {
             {connected ? "Update & Reconnect" : "Connect"}
           </button>
         </form>
+
+        <div className="security-disclaimer">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
+            <rect x="3" y="11" width="18" height="11" rx="2" ry="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" />
+          </svg>
+          <span>
+            Your credentials are never sent to or stored on any server. They are kept only in your browser's session storage and are automatically purged when you close this tab or browser. All API calls are made directly from your session.
+          </span>
+        </div>
       </div>
     </div>
   );

@@ -4,7 +4,6 @@ import {
   Bot,
   MessageSquare,
   Blocks,
-  Plug,
   Zap,
   Brain,
   Settings,
@@ -16,7 +15,6 @@ const navItems = [
   { to: "/bots", icon: Bot, label: "Bots" },
   { to: "/conversations", icon: MessageSquare, label: "Conversations" },
   { to: "/components", icon: Blocks, label: "Bot Components" },
-  { to: "/ai-plugins", icon: Plug, label: "AI Plugins" },
   { to: "/ai-events", icon: Zap, label: "AI Events" },
   { to: "/ai-models", icon: Brain, label: "AI Models" },
 ];
@@ -26,7 +24,7 @@ export default function Sidebar() {
     <aside className="sidebar">
       <div className="sidebar-header">
         <Bot size={28} />
-        <h1>Copilot Observatory</h1>
+        <h1>Copilot Studio Agent Insights</h1>
       </div>
       <nav className="sidebar-nav">
         {navItems.map((item) => (

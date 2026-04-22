@@ -13,9 +13,12 @@ export default function BotsPage() {
 
   const columns = [
     { key: "name" as const, header: "Name" },
-    { key: "language" as const, header: "Language" },
-    { key: "status" as const, header: "Status" },
     { key: "owner" as const, header: "Owner" },
+    {
+      key: "isManaged" as const,
+      header: "Managed",
+      render: (bot: Bot) => (bot.isManaged ? "Yes" : "No"),
+    },
     {
       key: "createdOn" as const,
       header: "Created",
@@ -28,6 +31,7 @@ export default function BotsPage() {
       render: (bot: Bot) =>
         bot.modifiedOn ? new Date(bot.modifiedOn).toLocaleDateString() : "—",
     },
+    { key: "status" as const, header: "Status" },
   ];
 
   return (

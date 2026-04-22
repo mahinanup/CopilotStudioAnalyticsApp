@@ -6,7 +6,6 @@ import BotsPage from "./pages/BotsPage";
 import ConversationsPage from "./pages/ConversationsPage";
 import ConversationDetailPage from "./pages/ConversationDetailPage";
 import BotComponentsPage from "./pages/BotComponentsPage";
-import AiPluginsPage from "./pages/AiPluginsPage";
 import AiEventsPage from "./pages/AiEventsPage";
 import AiModelsPage from "./pages/AiModelsPage";
 import ConnectionPage from "./pages/ConnectionPage";
@@ -32,7 +31,6 @@ function App() {
             <Route path="/conversations" element={<RequireConnection><ConversationsPage /></RequireConnection>} />
             <Route path="/conversations/:id" element={<RequireConnection><ConversationDetailPage /></RequireConnection>} />
             <Route path="/components" element={<RequireConnection><BotComponentsPage /></RequireConnection>} />
-            <Route path="/ai-plugins" element={<RequireConnection><AiPluginsPage /></RequireConnection>} />
             <Route path="/ai-events" element={<RequireConnection><AiEventsPage /></RequireConnection>} />
             <Route path="/ai-models" element={<RequireConnection><AiModelsPage /></RequireConnection>} />
           </Routes>

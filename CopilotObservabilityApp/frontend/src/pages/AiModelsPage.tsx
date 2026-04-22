@@ -13,18 +13,24 @@ export default function AiModelsPage() {
 
   const columns = [
     { key: "name" as const, header: "Name" },
-    { key: "modelType" as const, header: "Type" },
+    { key: "templateId" as const, header: "Template" },
     { key: "owner" as const, header: "Owner" },
     {
-      key: "status" as const,
-      header: "Status",
-      render: (m: AiModel) => (m.status != null ? String(m.status) : "—"),
+      key: "isManaged" as const,
+      header: "Managed",
+      render: (m: AiModel) => (m.isManaged ? "Yes" : "No"),
     },
     {
       key: "createdOn" as const,
       header: "Created",
       render: (m: AiModel) =>
         m.createdOn ? new Date(m.createdOn).toLocaleDateString() : "—",
+    },
+    {
+      key: "modifiedOn" as const,
+      header: "Modified",
+      render: (m: AiModel) =>
+        m.modifiedOn ? new Date(m.modifiedOn).toLocaleDateString() : "—",
     },
   ];
 
