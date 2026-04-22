@@ -8,6 +8,7 @@ import type {
   DashboardSummary,
 } from "./types";
 import { getConnection } from "./connectionStore";
+import { getCached, setCache } from "./apiCache";
 
 const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:5208/api";
 
@@ -31,34 +32,45 @@ async function fetchJson<T>(url: string): Promise<T> {
   return response.json();
 }
 
+async function cachedFetch<T>(cacheKey: string, url: string): Promise<T> {
+  const cached = getCached<T>(cacheKey);
+  if (cached !== null) return cached;
+  const data = await fetchJson<T>(url);
+  setCache(cacheKey, data);
+  return data;
+}
+
 export const api = {
   getDashboardSummary: () =>
-    fetchJson<DashboardSummary>(`${API_BASE}/dashboard/summary`),
+    cachedFetch<DashboardSummary>("dashboard", `${API_BASE}/dashboard/summary`),
 
   getBots: (top = 50) =>
-    fetchJson<Bot[]>(`${API_BASE}/bots?top=${top}`),
+    cachedFetch<Bot[]>(`bots:${top}`, `${API_BASE}/bots?top=${top}`),
 
   getConversations: (top = 100, botId?: string) => {
     const params = new URLSearchParams({ top: top.toString() });
     if (botId) params.set("botId", botId);
-    return fetchJson<ConversationTranscript[]>(`${API_BASE}/conversations?${params}`);
+    const key = `conversations:${top}:${botId ?? ""}`;
+    return cachedFetch<ConversationTranscript[]>(key, `${API_BASE}/conversations?${params}`);
   },
 
   getBotComponents: (top = 100, botId?: string) => {
     const params = new URLSearchParams({ top: top.toString() });
     if (botId) params.set("botId", botId);
-    return fetchJson<BotComponent[]>(`${API_BASE}/botcomponents?${params}`);
+    const key = `botcomponents:${top}:${botId ?? ""}`;
+    return cachedFetch<BotComponent[]>(key, `${API_BASE}/botcomponents?${params}`);
   },
 
   getAiPluginOperations: (top = 100) =>
-    fetchJson<AiPluginOperation[]>(`${API_BASE}/aipluginoperations?top=${top}`),
+    cachedFetch<AiPluginOperation[]>(`aiplugins:${top}`, `${API_BASE}/aipluginoperations?top=${top}`),
 
   getAiEvents: (top = 100, botId?: string) => {
     const params = new URLSearchParams({ top: top.toString() });
     if (botId) params.set("botId", botId);
-    return fetchJson<AiEvent[]>(`${API_BASE}/aievents?${params}`);
+    const key = `aievents:${top}:${botId ?? ""}`;
+    return cachedFetch<AiEvent[]>(key, `${API_BASE}/aievents?${params}`);
   },
 
   getAiModels: (top = 50) =>
-    fetchJson<AiModel[]>(`${API_BASE}/aimodels?top=${top}`),
+    cachedFetch<AiModel[]>(`aimodels:${top}`, `${API_BASE}/aimodels?top=${top}`),
 };

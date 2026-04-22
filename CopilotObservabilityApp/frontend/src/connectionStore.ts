@@ -1,3 +1,5 @@
+import { clearApiCache } from "./apiCache";
+
 const STORAGE_KEY = "copilot-obs-connection";
 
 export interface ConnectionSettings {
@@ -27,6 +29,7 @@ export function saveConnection(settings: ConnectionSettings): void {
 
 export function clearConnection(): void {
   sessionStorage.removeItem(STORAGE_KEY);
+  clearApiCache();
 }
 
 export function isConnected(): boolean {
