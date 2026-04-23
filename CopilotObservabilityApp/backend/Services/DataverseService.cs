@@ -16,6 +16,7 @@ public interface IDataverseService
     Task<List<AiEvent>> GetAiEventsAsync(DataverseSettings creds, int top = 100, string? botId = null);
     Task<List<AiModel>> GetAiModelsAsync(DataverseSettings creds, int top = 50);
     Task<DashboardSummary> GetDashboardSummaryAsync(DataverseSettings creds, int trendDays = 30);
+    Task<UsageMetrics> GetUsageMetricsAsync(DataverseSettings creds, int days = 7, string? botId = null);
 }
 
 public class DataverseService(IHttpClientFactory httpClientFactory, ILogger<DataverseService> logger) : IDataverseService
@@ -46,6 +47,11 @@ public class DataverseService(IHttpClientFactory httpClientFactory, ILogger<Data
         client.DefaultRequestHeaders.Add("Prefer", "odata.include-annotations=\"*\"");
 
         var response = await client.GetAsync(query);
+        if (!response.IsSuccessStatusCode)
+        {
+            var errorBody = await response.Content.ReadAsStringAsync();
+            logger.LogWarning("Dataverse query failed: {StatusCode} — {Query}\n{Body}", response.StatusCode, query, errorBody);
+        }
         response.EnsureSuccessStatusCode();
 
         var json = await response.Content.ReadAsStringAsync();
@@ -268,8 +274,8 @@ public class DataverseService(IHttpClientFactory httpClientFactory, ILogger<Data
         // Build bot conversation counts
         var botCounts = transcripts
             .Where(t => !string.IsNullOrEmpty(t.BotName))
-            .GroupBy(t => t.BotName!)
-            .Select(g => new BotConversationCount { BotName = g.Key, Count = g.Count() })
+            .GroupBy(t => new { t.BotId, t.BotName })
+            .Select(g => new BotConversationCount { BotId = g.Key.BotId ?? "", BotName = g.Key.BotName!, Count = g.Count() })
             .OrderByDescending(b => b.Count)
             .Take(10)
             .ToList();
@@ -338,6 +344,115 @@ public class DataverseService(IHttpClientFactory httpClientFactory, ILogger<Data
             DormantBots = dormantBots,
             PeakUsageHours = hourlyUsage
         };
+    }
+
+    public async Task<UsageMetrics> GetUsageMetricsAsync(DataverseSettings creds, int days = 7, string? botId = null)
+    {
+        try
+        {
+            var token = await GetAccessTokenAsync(creds);
+            var top = days <= 7 ? 500 : days <= 30 ? 1500 : 3000;
+            var cutoff = DateTime.UtcNow.AddDays(-days).ToString("yyyy-MM-ddTHH:mm:ssZ");
+            var selectFields = "conversationtranscriptid,content,createdon,_bot_conversationtranscriptid_value";
+            var data = await QueryDataverseAsync(creds,
+                $"conversationtranscripts?$select={selectFields}&$filter=createdon ge {cutoff}&$top={top}&$orderby=createdon desc",
+                token);
+
+            var metrics = new UsageMetrics();
+            if (data.ValueKind == JsonValueKind.Undefined || !data.TryGetProperty("value", out var values))
+                return metrics;
+
+            foreach (var item in values.EnumerateArray())
+            {
+                // Filter by bot if specified
+                if (!string.IsNullOrEmpty(botId))
+                {
+                    var itemBotId = item.GetStringOrDefault("_bot_conversationtranscriptid_value");
+                    if (!string.Equals(itemBotId, botId, StringComparison.OrdinalIgnoreCase))
+                        continue;
+                }
+
+                var content = item.GetStringOrDefault("content");
+                if (string.IsNullOrEmpty(content)) continue;
+
+                JsonElement parsed;
+                try { parsed = JsonSerializer.Deserialize<JsonElement>(content); }
+                catch { continue; }
+
+                if (!parsed.TryGetProperty("activities", out var activities)) continue;
+
+                metrics.TotalConversations++;
+
+                var hasOrchestration = false;
+                var botMessageCount = 0;
+                var agentActionCount = 0;
+
+                foreach (var activity in activities.EnumerateArray())
+                {
+                    var type = activity.GetStringOrDefault("type");
+                    var name = activity.GetStringOrDefault("name");
+
+                    if (type == "message")
+                    {
+                        var text = activity.GetStringOrDefault("text");
+                        var textLen = text?.Length ?? 0;
+                        var tokenEstimate = (int)Math.Ceiling(textLen / 4.0);
+
+                        // Check if bot (role == 0) or user
+                        var isBotMessage = false;
+                        if (activity.TryGetProperty("from", out var from) &&
+                            from.TryGetProperty("role", out var role) &&
+                            role.ValueKind == JsonValueKind.Number && role.GetInt32() == 0)
+                        {
+                            isBotMessage = true;
+                        }
+
+                        if (isBotMessage)
+                        {
+                            metrics.OutputTokens += tokenEstimate;
+                            botMessageCount++;
+                        }
+                        else
+                        {
+                            metrics.InputTokens += tokenEstimate;
+                        }
+                    }
+                    else if (type == "event")
+                    {
+                        if (name == "DynamicPlanStepTriggered" || name == "ConnectedAgentInitializeTraceData")
+                        {
+                            hasOrchestration = true;
+                            agentActionCount++;
+                        }
+                        else if ((name ?? "").Contains("generative", StringComparison.OrdinalIgnoreCase))
+                        {
+                            hasOrchestration = true;
+                        }
+                    }
+                }
+
+                // Credit calculation (same logic as frontend)
+                if (hasOrchestration)
+                    metrics.GenerativeAnswers += botMessageCount;
+                else
+                    metrics.ClassicAnswers += botMessageCount;
+
+                metrics.AgentActions += agentActionCount;
+            }
+
+            metrics.TotalTokens = metrics.InputTokens + metrics.OutputTokens;
+            metrics.ClassicCredits = metrics.ClassicAnswers * 1;
+            metrics.GenerativeCredits = metrics.GenerativeAnswers * 2;
+            metrics.AgentActionCredits = metrics.AgentActions * 5;
+            metrics.TotalCredits = metrics.ClassicCredits + metrics.GenerativeCredits + metrics.AgentActionCredits;
+
+            return metrics;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Error computing usage metrics");
+            return new UsageMetrics();
+        }
     }
 
     #region Parsers

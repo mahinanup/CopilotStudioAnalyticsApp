@@ -82,6 +82,7 @@ export interface ConversationTrend {
 }
 
 export interface BotConversationCount {
+  botId: string;
   botName: string;
   count: number;
 }
@@ -106,4 +107,18 @@ export interface DashboardSummary {
   activeBots: number;
   dormantBots: number;
   peakUsageHours: HourlyUsage[];
+}
+
+export interface UsageMetrics {
+  totalConversations: number;
+  inputTokens: number;
+  outputTokens: number;
+  totalTokens: number;
+  classicAnswers: number;
+  generativeAnswers: number;
+  agentActions: number;
+  classicCredits: number;
+  generativeCredits: number;
+  agentActionCredits: number;
+  totalCredits: number;
 }

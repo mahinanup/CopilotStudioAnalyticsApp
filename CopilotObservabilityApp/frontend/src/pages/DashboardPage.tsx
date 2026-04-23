@@ -10,9 +10,9 @@ import {
   LineChart,
   Line,
 } from "recharts";
-import { Bot, MessageSquare, Brain, Zap, Blocks, TrendingUp, TrendingDown, Clock, Activity, Moon } from "lucide-react";
+import { Bot, MessageSquare, Brain, Zap, Blocks, TrendingUp, TrendingDown, Clock, Activity, Moon, Coins, BarChart3 } from "lucide-react";
 import { api } from "../api";
-import type { DashboardSummary, HourlyUsage } from "../types";
+import type { DashboardSummary, HourlyUsage, UsageMetrics } from "../types";
 import StatCard from "../components/StatCard";
 
 const tooltipStyle = () => ({
@@ -99,6 +99,10 @@ export default function DashboardPage() {
   const [trendLoading, setTrendLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [trendDays, setTrendDays] = useState(30);
+  const [usageMetrics, setUsageMetrics] = useState<UsageMetrics | null>(null);
+  const [usageLoading, setUsageLoading] = useState(true);
+  const [usageDays, setUsageDays] = useState(7);
+  const [usageBotId, setUsageBotId] = useState<string>("");
 
   // Initial load
   useEffect(() => {
@@ -108,6 +112,16 @@ export default function DashboardPage() {
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
   }, []);
+
+  // Parallel: usage metrics (independent load, reloads on period/agent change)
+  useEffect(() => {
+    setUsageLoading(true);
+    api
+      .getUsageMetrics(usageDays, usageBotId || undefined)
+      .then(setUsageMetrics)
+      .catch(() => {})
+      .finally(() => setUsageLoading(false));
+  }, [usageDays, usageBotId]);
 
   // Period change — only update trends
   useEffect(() => {
@@ -213,6 +227,88 @@ export default function DashboardPage() {
           )}
         </div>
       </div>
+
+      {/* Usage Metrics - loads independently */}
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", margin: "28px 0 12px" }}>
+        <h3>Token Usage & Copilot Credits</h3>
+        <div style={{ display: "flex", gap: 8 }}>
+          <select value={usageBotId} onChange={e => setUsageBotId(e.target.value)} style={dropdownStyle}>
+            <option value="">All Agents</option>
+            {summary.botConversationCounts.map(b => (
+              <option key={b.botId} value={b.botId}>{b.botName}</option>
+            ))}
+          </select>
+          <select value={usageDays} onChange={e => setUsageDays(Number(e.target.value))} style={dropdownStyle}>
+            <option value={7}>Last 7 Days</option>
+            <option value={30}>Last 30 Days</option>
+            <option value={60}>Last 60 Days</option>
+            <option value={90}>Last 90 Days</option>
+          </select>
+        </div>
+      </div>
+      {usageLoading ? (
+        <div className="usage-metrics-loading">
+          <div className="loading-spinner" />
+          <span className="loading-text">Analyzing conversation transcripts...</span>
+        </div>
+      ) : usageMetrics && usageMetrics.totalConversations > 0 ? (
+        <div className="usage-metrics-grid">
+          <div className="usage-card">
+            <div className="usage-card-header"><BarChart3 size={16} /> Token Usage</div>
+            <div className="credit-breakdown">
+              <div className="credit-row">
+                <span className="credit-label">Conversations Analyzed</span>
+                <span className="credit-value">{usageMetrics.totalConversations.toLocaleString()}</span>
+              </div>
+              <div className="credit-row">
+                <span className="credit-label">Input Tokens</span>
+                <span className="credit-value">{usageMetrics.inputTokens.toLocaleString()}</span>
+              </div>
+              <div className="credit-row">
+                <span className="credit-label">Output Tokens</span>
+                <span className="credit-value">{usageMetrics.outputTokens.toLocaleString()}</span>
+              </div>
+              <div className="credit-row credit-total">
+                <span className="credit-label">Total Tokens</span>
+                <span className="credit-value credit-value-total">{usageMetrics.totalTokens.toLocaleString()}</span>
+              </div>
+            </div>
+          </div>
+          <div className="usage-card">
+            <div className="usage-card-header"><Coins size={16} /> Copilot Credits</div>
+            <div className="credit-breakdown">
+              {usageMetrics.classicAnswers > 0 && (
+                <div className="credit-row">
+                  <span className="credit-label">Classic Answers <span className="credit-rate">×{usageMetrics.classicAnswers} @ 1 cr</span></span>
+                  <span className="credit-value">{usageMetrics.classicCredits}</span>
+                </div>
+              )}
+              {usageMetrics.generativeAnswers > 0 && (
+                <div className="credit-row">
+                  <span className="credit-label">Generative Answers <span className="credit-rate">×{usageMetrics.generativeAnswers} @ 2 cr</span></span>
+                  <span className="credit-value">{usageMetrics.generativeCredits}</span>
+                </div>
+              )}
+              {usageMetrics.agentActions > 0 && (
+                <div className="credit-row">
+                  <span className="credit-label">Agent Actions <span className="credit-rate">×{usageMetrics.agentActions} @ 5 cr</span></span>
+                  <span className="credit-value">{usageMetrics.agentActionCredits}</span>
+                </div>
+              )}
+              <div className="credit-row credit-total">
+                <span className="credit-label">Total Credits</span>
+                <span className="credit-value credit-value-total">{usageMetrics.totalCredits.toLocaleString()}</span>
+              </div>
+            </div>
+            <div className="credit-note">
+              Based on <a href="https://learn.microsoft.com/en-us/microsoft-copilot-studio/requirements-messages-management" target="_blank" rel="noopener noreferrer">official billing rates</a>. Estimates may vary.
+            </div>
+          </div>
+        </div>
+      ) : !usageLoading ? (
+        <div className="usage-metrics-empty">No conversation data available for the last {usageDays} days.</div>
+      ) : null}
+
     </div>
   );
 }

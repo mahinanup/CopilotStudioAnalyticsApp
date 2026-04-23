@@ -6,6 +6,7 @@ import type {
   AiEvent,
   AiModel,
   DashboardSummary,
+  UsageMetrics,
 } from "./types";
 import { getConnection } from "./connectionStore";
 import { getCached, setCache } from "./apiCache";
@@ -43,6 +44,9 @@ async function cachedFetch<T>(cacheKey: string, url: string): Promise<T> {
 export const api = {
   getDashboardSummary: (days = 30) =>
     cachedFetch<DashboardSummary>(`dashboard:${days}`, `${API_BASE}/dashboard/summary?days=${days}`),
+
+  getUsageMetrics: (days = 7, botId?: string) =>
+    fetchJson<UsageMetrics>(`${API_BASE}/dashboard/usage-metrics?days=${days}${botId ? `&botId=${botId}` : ``}`),
 
   getBots: (top = 50) =>
     cachedFetch<Bot[]>(`bots:${top}`, `${API_BASE}/bots?top=${top}`),

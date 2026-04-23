@@ -27,6 +27,7 @@ public class ConversationTrend
 
 public class BotConversationCount
 {
+    public string BotId { get; set; } = string.Empty;
     public string BotName { get; set; } = string.Empty;
     public int Count { get; set; }
 }
@@ -36,4 +37,19 @@ public class HourlyUsage
     public int Hour { get; set; }
     public int Count { get; set; }
     public Dictionary<string, int> ByBot { get; set; } = [];
+}
+
+public class UsageMetrics
+{
+    public int TotalConversations { get; set; }
+    public int InputTokens { get; set; }
+    public int OutputTokens { get; set; }
+    public int TotalTokens { get; set; }
+    public int ClassicAnswers { get; set; }
+    public int GenerativeAnswers { get; set; }
+    public int AgentActions { get; set; }
+    public int ClassicCredits { get; set; }
+    public int GenerativeCredits { get; set; }
+    public int AgentActionCredits { get; set; }
+    public int TotalCredits { get; set; }
 }
