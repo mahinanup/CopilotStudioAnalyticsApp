@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import {
   ArrowLeft, Bot, User, Clock, Calendar, Hash, Zap, Timer, Gauge,
-  GitBranch, Play, CheckCircle, Brain, MessageSquare,
+  GitBranch, Play, CheckCircle, Brain, MessageSquare, Coins, BarChart3,
 } from "lucide-react";
 import { api } from "../api";
 import type { ConversationTranscript } from "../types";
@@ -65,6 +65,9 @@ export default function ConversationDetailPage() {
   );
   const sessionTrace = activities.find((a) => a.valueType === "SessionInfo");
   const sessionInfo = sessionTrace?.value as Record<string, unknown> | undefined;
+
+  // Extract channel from activities' channelId field
+  const channelId = activities.find((a) => a.channelId)?.channelId ?? conversation.channel;
 
   // Extract connected agents (distinct)
   const connectedAgents = [...new Set(
@@ -129,6 +132,33 @@ export default function ConversationDetailPage() {
       ? agentResponseTimes.reduce((a, b) => a + b, 0) / agentResponseTimes.length
       : null;
 
+  // --- Token Usage Estimation ---
+  // Approximate tokens using ~4 characters per token (OpenAI-style tokenizer heuristic)
+  const botMessages = messages.filter((m) => m.from?.role === 0 && m.text);
+  const userMessages = messages.filter((m) => m.from?.role !== 0 && m.text);
+  const estimateTokens = (text: string) => Math.ceil(text.length / 4);
+  const inputTokens = userMessages.reduce((sum, m) => sum + estimateTokens(m.text ?? ""), 0);
+  const outputTokens = botMessages.reduce((sum, m) => sum + estimateTokens(m.text ?? ""), 0);
+  const totalTokens = inputTokens + outputTokens;
+
+  // --- Copilot Studio Credit Estimation ---
+  // Official rates: Classic answer = 1, Generative answer = 2, Agent action = 5
+  // Heuristic: if conversation has orchestration events → bot messages are generative answers
+  const agentActionEvents = events.filter(
+    (e) => e.name === "DynamicPlanStepTriggered" || e.name === "ConnectedAgentInitializeTraceData"
+  );
+  const hasGenerativeOrchestration = agentActionEvents.length > 0 ||
+    events.some((e) => (e.name ?? "").toLowerCase().includes("generative"));
+
+  const classicAnswerCount = hasGenerativeOrchestration ? 0 : botMessages.length;
+  const generativeAnswerCount = hasGenerativeOrchestration ? botMessages.length : 0;
+  const agentActionCount = agentActionEvents.length;
+
+  const classicCredits = classicAnswerCount * 1;
+  const generativeCredits = generativeAnswerCount * 2;
+  const agentActionCredits = agentActionCount * 5;
+  const totalCredits = classicCredits + generativeCredits + agentActionCredits;
+
   return (
     <div className="page">
       <button className="back-button" onClick={() => navigate(-1)}>
@@ -140,7 +170,7 @@ export default function ConversationDetailPage() {
       {/* Overview bar */}
       <div className="conv-overview">
         <OverviewPill icon={<Bot size={14} />} label="Bot" value={conversation.botName} />
-        <OverviewPill icon={<Hash size={14} />} label="Channel" value={conversation.channel} />
+        <OverviewPill icon={<Hash size={14} />} label="Channel" value={channelId} />
         <OverviewPill
           icon={<Clock size={14} />}
           label="Started"
@@ -238,6 +268,62 @@ export default function ConversationDetailPage() {
             </div>
           )}
 
+        </div>
+
+        {/* Right column: Token Usage & Credits */}
+        <div className="conv-metrics">
+          {/* Token Usage */}
+          {totalTokens > 0 && (
+            <div className="conv-sidebar-card">
+              <div className="conv-sidebar-header"><BarChart3 size={15} /> Token Usage (Estimated)</div>
+              <div className="credit-breakdown">
+                <div className="credit-row">
+                  <span className="credit-label">Input Tokens</span>
+                  <span className="credit-value">{inputTokens.toLocaleString()}</span>
+                </div>
+                <div className="credit-row">
+                  <span className="credit-label">Output Tokens</span>
+                  <span className="credit-value">{outputTokens.toLocaleString()}</span>
+                </div>
+                <div className="credit-row credit-total">
+                  <span className="credit-label">Total Tokens</span>
+                  <span className="credit-value">{totalTokens.toLocaleString()}</span>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Copilot Studio Credits */}
+          <div className="conv-sidebar-card">
+            <div className="conv-sidebar-header"><Coins size={15} /> Copilot Credits (Estimated)</div>
+            <div className="credit-breakdown">
+              {classicAnswerCount > 0 && (
+                <div className="credit-row">
+                  <span className="credit-label">Classic Answers <span className="credit-rate">×{classicAnswerCount} @ 1 cr</span></span>
+                  <span className="credit-value">{classicCredits}</span>
+                </div>
+              )}
+              {generativeAnswerCount > 0 && (
+                <div className="credit-row">
+                  <span className="credit-label">Generative Answers <span className="credit-rate">×{generativeAnswerCount} @ 2 cr</span></span>
+                  <span className="credit-value">{generativeCredits}</span>
+                </div>
+              )}
+              {agentActionCount > 0 && (
+                <div className="credit-row">
+                  <span className="credit-label">Agent Actions <span className="credit-rate">×{agentActionCount} @ 5 cr</span></span>
+                  <span className="credit-value">{agentActionCredits}</span>
+                </div>
+              )}
+              <div className="credit-row credit-total">
+                <span className="credit-label">Total Credits</span>
+                <span className="credit-value credit-value-total">{totalCredits}</span>
+              </div>
+            </div>
+            <div className="credit-note">
+              Based on <a href="https://learn.microsoft.com/en-us/microsoft-copilot-studio/requirements-messages-management" target="_blank" rel="noopener noreferrer">official billing rates</a>. Estimates may vary.
+            </div>
+          </div>
         </div>
       </div>
     </div>

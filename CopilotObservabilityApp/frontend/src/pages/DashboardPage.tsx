@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useMemo } from "react";
 import {
   BarChart,
   Bar,
@@ -10,9 +10,9 @@ import {
   LineChart,
   Line,
 } from "recharts";
-import { Bot, MessageSquare, Brain, Zap, Blocks } from "lucide-react";
+import { Bot, MessageSquare, Brain, Zap, Blocks, TrendingUp, TrendingDown, Clock, Activity, Moon } from "lucide-react";
 import { api } from "../api";
-import type { DashboardSummary } from "../types";
+import type { DashboardSummary, HourlyUsage } from "../types";
 import StatCard from "../components/StatCard";
 
 const tooltipStyle = () => ({
@@ -26,18 +26,99 @@ const itemStyle = () => ({ color: getComputedStyle(document.documentElement).get
 const axisColor = () => getComputedStyle(document.documentElement).getPropertyValue("--text-muted").trim();
 const gridColor = () => getComputedStyle(document.documentElement).getPropertyValue("--border").trim();
 
+const ALL_AGENTS = "__all__";
+
+const dropdownStyle: React.CSSProperties = {
+  padding: "4px 8px",
+  fontSize: 12,
+  borderRadius: 6,
+  border: "1px solid var(--border)",
+  background: "var(--bg-card)",
+  color: "var(--text-primary)",
+  cursor: "pointer",
+  minWidth: 160,
+};
+
+function PeakUsageChart({ peakUsageHours }: { peakUsageHours: HourlyUsage[] }) {
+  const [selectedAgent, setSelectedAgent] = useState(ALL_AGENTS);
+
+  const botNames = useMemo(() => {
+    const names = new Set<string>();
+    for (const h of peakUsageHours) {
+      if (h.byBot) Object.keys(h.byBot).forEach(b => names.add(b));
+    }
+    return [...names].sort();
+  }, [peakUsageHours]);
+
+  const chartData = useMemo(() => {
+    return peakUsageHours.map(h => ({
+      label: `${h.hour.toString().padStart(2, "0")}:00`,
+      count: selectedAgent === ALL_AGENTS ? h.count : (h.byBot?.[selectedAgent] ?? 0),
+    }));
+  }, [peakUsageHours, selectedAgent]);
+
+  const barColor = selectedAgent === ALL_AGENTS ? "#6366f1" : "#06b6d4";
+
+  return (
+    <div>
+      <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 8 }}>
+        <select
+          value={selectedAgent}
+          onChange={e => setSelectedAgent(e.target.value)}
+          style={dropdownStyle}
+        >
+          <option value={ALL_AGENTS}>All Agents (Average)</option>
+          {botNames.map(name => (
+            <option key={name} value={name}>{name}</option>
+          ))}
+        </select>
+      </div>
+      <ResponsiveContainer width="100%" height={280}>
+        <BarChart data={chartData}>
+          <CartesianGrid strokeDasharray="3 3" stroke={gridColor()} />
+          <XAxis dataKey="label" stroke={axisColor()} fontSize={10} tickLine={false} axisLine={false} interval={1} />
+          <YAxis stroke={axisColor()} fontSize={11} tickLine={false} axisLine={false} />
+          <Tooltip contentStyle={tooltipStyle()} labelStyle={labelStyle()} itemStyle={itemStyle()} />
+          <Bar dataKey="count" name={selectedAgent === ALL_AGENTS ? "All Agents" : selectedAgent} fill={barColor} radius={[6, 6, 0, 0]} />
+        </BarChart>
+      </ResponsiveContainer>
+    </div>
+  );
+}
+
+const TREND_PERIODS = [
+  { value: 7, label: "Last 1 Week" },
+  { value: 30, label: "Last 30 Days" },
+  { value: 60, label: "Last 60 Days" },
+  { value: 90, label: "Last 90 Days" },
+];
+
 export default function DashboardPage() {
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [loading, setLoading] = useState(true);
+  const [trendLoading, setTrendLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [trendDays, setTrendDays] = useState(30);
 
+  // Initial load
   useEffect(() => {
     api
-      .getDashboardSummary()
+      .getDashboardSummary(30)
       .then(setSummary)
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
   }, []);
+
+  // Period change — only update trends
+  useEffect(() => {
+    if (loading) return; // skip during initial load
+    setTrendLoading(true);
+    api
+      .getDashboardSummary(trendDays)
+      .then((data) => setSummary((prev) => prev ? { ...prev, conversationTrends: data.conversationTrends } : data))
+      .catch(() => {})
+      .finally(() => setTrendLoading(false));
+  }, [trendDays]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (loading) return (
     <div className="page">
@@ -66,12 +147,32 @@ export default function DashboardPage() {
         <StatCard title="AI Models" value={summary.totalAiModels} icon={<Brain size={24} />} color="#8b5cf6" link="/ai-models" />
         <StatCard title="AI Events" value={summary.totalAiEvents} icon={<Zap size={24} />} color="#f59e0b" link="/ai-events" />
         <StatCard title="Bot Components" value={summary.totalBotComponents} icon={<Blocks size={24} />} color="#10b981" link="/components" />
+        <StatCard title="Avg/Day (30d)" value={summary.avgConversationsPerDay} icon={<Clock size={24} />} color="#ec4899" subtitle="Total conversations ÷ 30 days" />
+        <StatCard
+          title="WoW Growth"
+          value={`${summary.conversationGrowthPercent > 0 ? "+" : ""}${summary.conversationGrowthPercent}%`}
+          icon={summary.conversationGrowthPercent >= 0 ? <TrendingUp size={24} /> : <TrendingDown size={24} />}
+          color={summary.conversationGrowthPercent >= 0 ? "#22c55e" : "#ef4444"}
+        />
+        <StatCard title="Active Bots" value={summary.activeBots} icon={<Activity size={24} />} color="#14b8a6" subtitle="Bots with conversations in last 7 days" />
+        <StatCard title="Dormant Bots" value={summary.dormantBots} icon={<Moon size={24} />} color="#94a3b8" subtitle="Bots with no conversations in last 7 days" />
       </div>
 
       <div className="charts-grid">
         <div className="chart-card">
-          <h3>Conversation Trends (Last 30 Days)</h3>
-          {summary.conversationTrends.length > 0 ? (
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <h3>Conversation Trends</h3>
+            <select value={trendDays} onChange={e => setTrendDays(Number(e.target.value))} style={dropdownStyle}>
+              {TREND_PERIODS.map(p => (
+                <option key={p.value} value={p.value}>{p.label}</option>
+              ))}
+            </select>
+          </div>
+          {trendLoading ? (
+            <div style={{ display: "flex", justifyContent: "center", alignItems: "center", height: 300 }}>
+              <div className="loading-spinner" />
+            </div>
+          ) : summary.conversationTrends.length > 0 ? (
             <ResponsiveContainer width="100%" height={300}>
               <LineChart data={summary.conversationTrends}>
                 <CartesianGrid strokeDasharray="3 3" stroke={gridColor()} />
@@ -100,6 +201,15 @@ export default function DashboardPage() {
             </ResponsiveContainer>
           ) : (
             <div className="empty-state">No bot conversation data yet</div>
+          )}
+        </div>
+
+        <div className="chart-card">
+          <h3>Peak Usage Hours (Last 30 Days)</h3>
+          {summary.peakUsageHours.some(h => h.count > 0) ? (
+            <PeakUsageChart peakUsageHours={summary.peakUsageHours} />
+          ) : (
+            <div className="empty-state">No hourly data yet</div>
           )}
         </div>
       </div>

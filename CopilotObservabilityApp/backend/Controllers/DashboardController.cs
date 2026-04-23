@@ -8,11 +8,13 @@ namespace CopilotObservability.Api.Controllers;
 public class DashboardController(IDataverseService dataverseService) : DataverseControllerBase
 {
     [HttpGet("summary")]
-    public async Task<IActionResult> GetSummary()
+    public async Task<IActionResult> GetSummary([FromQuery] int days = 30)
     {
         var creds = GetCredentialsFromHeaders();
         if (creds is null) return MissingCredentials();
-        var summary = await dataverseService.GetDashboardSummaryAsync(creds);
+        var allowedDays = new[] { 7, 30, 60, 90 };
+        if (!allowedDays.Contains(days)) days = 30;
+        var summary = await dataverseService.GetDashboardSummaryAsync(creds, days);
         return Ok(summary);
     }
 }

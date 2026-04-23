@@ -15,7 +15,7 @@ public interface IDataverseService
     Task<List<AiPluginOperation>> GetAiPluginOperationsAsync(DataverseSettings creds, int top = 100);
     Task<List<AiEvent>> GetAiEventsAsync(DataverseSettings creds, int top = 100, string? botId = null);
     Task<List<AiModel>> GetAiModelsAsync(DataverseSettings creds, int top = 50);
-    Task<DashboardSummary> GetDashboardSummaryAsync(DataverseSettings creds);
+    Task<DashboardSummary> GetDashboardSummaryAsync(DataverseSettings creds, int trendDays = 30);
 }
 
 public class DataverseService(IHttpClientFactory httpClientFactory, ILogger<DataverseService> logger) : IDataverseService
@@ -201,7 +201,7 @@ public class DataverseService(IHttpClientFactory httpClientFactory, ILogger<Data
         }
     }
 
-    public async Task<DashboardSummary> GetDashboardSummaryAsync(DataverseSettings creds)
+    public async Task<DashboardSummary> GetDashboardSummaryAsync(DataverseSettings creds, int trendDays = 30)
     {
         // Get one token and reuse across all queries
         var token = await GetAccessTokenAsync(creds);
@@ -225,8 +225,9 @@ public class DataverseService(IHttpClientFactory httpClientFactory, ILogger<Data
         var pluginsCountTask = SafeQueryAsync("aipluginoperations?$count=true&$top=1&$select=aipluginoperationid");
 
         // Dashboard needs dates + bot lookup GUID — use $select to exclude heavy content/metadata blobs
+        var fetchTop = trendDays <= 30 ? 1000 : trendDays <= 60 ? 3000 : 5000;
         var transcriptsTask = SafeQueryAsync(
-            "conversationtranscripts?$select=conversationtranscriptid,createdon,name,conversationstarttime,schematype,_bot_conversationtranscriptid_value&$top=1000&$orderby=createdon desc");
+            $"conversationtranscripts?$select=conversationtranscriptid,createdon,name,conversationstarttime,schematype,_bot_conversationtranscriptid_value&$top={fetchTop}&$orderby=createdon desc");
 
         await Task.WhenAll(botsTask, modelsCountTask, eventsCountTask, componentsCountTask, pluginsCountTask, transcriptsTask);
 
@@ -256,9 +257,9 @@ public class DataverseService(IHttpClientFactory httpClientFactory, ILogger<Data
                 t.BotName = name;
         }
 
-        // Build conversation trends (last 30 days)
+        // Build conversation trends (based on requested period)
         var trends = transcripts
-            .Where(t => t.CreatedOn.HasValue && t.CreatedOn.Value >= DateTime.UtcNow.AddDays(-30))
+            .Where(t => t.CreatedOn.HasValue && t.CreatedOn.Value >= DateTime.UtcNow.AddDays(-trendDays))
             .GroupBy(t => t.CreatedOn!.Value.ToString("yyyy-MM-dd"))
             .Select(g => new ConversationTrend { Date = g.Key, Count = g.Count() })
             .OrderBy(t => t.Date)
@@ -273,6 +274,54 @@ public class DataverseService(IHttpClientFactory httpClientFactory, ILogger<Data
             .Take(10)
             .ToList();
 
+        // --- New business metrics ---
+
+        // Avg conversations per day (last 30 days)
+        var last30 = transcripts
+            .Where(t => t.CreatedOn.HasValue && t.CreatedOn.Value >= DateTime.UtcNow.AddDays(-30))
+            .ToList();
+        var daysWithData = last30
+            .GroupBy(t => t.CreatedOn!.Value.Date)
+            .Count();
+        var avgPerDay = daysWithData > 0 ? Math.Round((double)last30.Count / 30, 1) : 0;
+
+        // Conversation volume growth: this week vs last week
+        var now = DateTime.UtcNow;
+        var thisWeekStart = now.AddDays(-7);
+        var lastWeekStart = now.AddDays(-14);
+        var thisWeekCount = transcripts.Count(t => t.CreatedOn.HasValue && t.CreatedOn.Value >= thisWeekStart);
+        var lastWeekCount = transcripts.Count(t => t.CreatedOn.HasValue && t.CreatedOn.Value >= lastWeekStart && t.CreatedOn.Value < thisWeekStart);
+        var growthPercent = lastWeekCount > 0
+            ? Math.Round((double)(thisWeekCount - lastWeekCount) / lastWeekCount * 100, 1)
+            : (thisWeekCount > 0 ? 100.0 : 0.0);
+
+        // Bot activity status: active (had conversations in last 7 days) vs dormant
+        var activeBotIds = transcripts
+            .Where(t => t.CreatedOn.HasValue && t.CreatedOn.Value >= DateTime.UtcNow.AddDays(-7) && !string.IsNullOrEmpty(t.BotId))
+            .Select(t => t.BotId!)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var totalBotCount = botNameMap.Count;
+        var activeBots = activeBotIds.Count;
+        var dormantBots = Math.Max(0, totalBotCount - activeBots);
+
+        // Peak usage hours (last 30 days) — conversations by hour of day, with per-bot breakdown
+        var hourlyUsage = Enumerable.Range(0, 24)
+            .Select(h =>
+            {
+                var hourTranscripts = last30.Where(t => t.CreatedOn!.Value.Hour == h).ToList();
+                return new HourlyUsage
+                {
+                    Hour = h,
+                    Count = hourTranscripts.Count,
+                    ByBot = hourTranscripts
+                        .Where(t => !string.IsNullOrEmpty(t.BotName))
+                        .GroupBy(t => t.BotName!)
+                        .ToDictionary(g => g.Key, g => g.Count())
+                };
+            })
+            .ToList();
+
         return new DashboardSummary
         {
             TotalBots = GetODataCount(await botsTask),
@@ -282,7 +331,12 @@ public class DataverseService(IHttpClientFactory httpClientFactory, ILogger<Data
             TotalBotComponents = GetODataCount(await componentsCountTask),
             TotalAiPluginOperations = GetODataCount(await pluginsCountTask),
             ConversationTrends = trends,
-            BotConversationCounts = botCounts
+            BotConversationCounts = botCounts,
+            AvgConversationsPerDay = avgPerDay,
+            ConversationGrowthPercent = growthPercent,
+            ActiveBots = activeBots,
+            DormantBots = dormantBots,
+            PeakUsageHours = hourlyUsage
         };
     }
 

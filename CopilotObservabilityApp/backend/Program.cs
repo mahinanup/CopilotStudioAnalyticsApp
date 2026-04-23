@@ -10,7 +10,7 @@ builder.Services.AddOpenApi();
 
 // CORS - allow the React frontend
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
-    ?? new[] { "http://localhost:5173", "http://localhost:3000" };
+    ?? new[] { "http://localhost:5173", "http://localhost:5174", "http://localhost:3000" };
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("Frontend", policy =>

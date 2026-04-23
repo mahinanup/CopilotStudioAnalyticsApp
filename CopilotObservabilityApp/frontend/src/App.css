@@ -220,6 +220,13 @@
   font-weight: 500;
   letter-spacing: 0.02em;
 }
+.stat-card-subtitle {
+  font-size: 10px;
+  color: var(--text-muted);
+  font-weight: 400;
+  line-height: 1.3;
+  margin-top: 2px;
+}
 
 /* ===== Charts ===== */
 .charts-grid {
@@ -710,13 +717,28 @@
 /* ===== Conversation Detail - Layout ===== */
 .conv-detail-layout {
   display: grid;
-  grid-template-columns: 1fr 360px;
+  grid-template-columns: 1fr 300px 280px;
   gap: 20px;
   align-items: start;
 }
 
+/* Metrics column (tokens + credits) */
+.conv-metrics {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  position: sticky;
+  top: 20px;
+}
+
+@media (max-width: 1280px) {
+  .conv-detail-layout { grid-template-columns: 1fr 280px; }
+  .conv-metrics { grid-column: 1 / -1; }
+}
+
 @media (max-width: 960px) {
   .conv-detail-layout { grid-template-columns: 1fr; }
+  .conv-metrics { grid-column: auto; }
 }
 
 /* ===== Chat Panel ===== */
@@ -928,6 +950,72 @@
   gap: 4px;
   font-size: 11px;
   color: var(--text-muted);
+}
+
+/* ===== Credit / Token Breakdown ===== */
+.credit-breakdown {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.credit-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 13px;
+}
+
+.credit-row:last-child { border-bottom: none; }
+
+.credit-row.credit-total {
+  border-top: 2px solid var(--border);
+  border-bottom: none;
+  margin-top: 4px;
+  padding-top: 10px;
+  font-weight: 600;
+}
+
+.credit-label {
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.credit-rate {
+  font-size: 11px;
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.credit-value {
+  font-weight: 600;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.credit-value-total {
+  color: var(--accent);
+  font-size: 15px;
+}
+
+.credit-note {
+  margin-top: 10px;
+  font-size: 11px;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
+.credit-note a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.credit-note a:hover {
+  text-decoration: underline;
 }
 
 /* ===== Events Timeline ===== */

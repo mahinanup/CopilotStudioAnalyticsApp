@@ -86,6 +86,12 @@ export interface BotConversationCount {
   count: number;
 }
 
+export interface HourlyUsage {
+  hour: number;
+  count: number;
+  byBot: Record<string, number>;
+}
+
 export interface DashboardSummary {
   totalBots: number;
   totalConversations: number;
@@ -95,4 +101,9 @@ export interface DashboardSummary {
   totalAiPluginOperations: number;
   conversationTrends: ConversationTrend[];
   botConversationCounts: BotConversationCount[];
+  avgConversationsPerDay: number;
+  conversationGrowthPercent: number;
+  activeBots: number;
+  dormantBots: number;
+  peakUsageHours: HourlyUsage[];
 }

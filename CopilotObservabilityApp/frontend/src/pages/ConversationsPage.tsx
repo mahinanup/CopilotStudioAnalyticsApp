@@ -48,8 +48,7 @@ export default function ConversationsPage() {
     return data.filter(
       (c) =>
         (c.schemaName ?? "").toLowerCase().includes(q) ||
-        (c.botName ?? "").toLowerCase().includes(q) ||
-        (c.channel ?? "").toLowerCase().includes(q)
+        (c.botName ?? "").toLowerCase().includes(q)
     );
   }, [data, search]);
 
@@ -59,7 +58,6 @@ export default function ConversationsPage() {
   const columns = [
     { key: "schemaName" as const, header: "Name" },
     { key: "botName" as const, header: "Agent / Bot" },
-    { key: "channel" as const, header: "Channel" },
     {
       key: "conversationStartTime" as const,
       header: "Started",

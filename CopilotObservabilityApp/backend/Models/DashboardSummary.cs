@@ -10,6 +10,13 @@ public class DashboardSummary
     public int TotalAiPluginOperations { get; set; }
     public List<ConversationTrend> ConversationTrends { get; set; } = [];
     public List<BotConversationCount> BotConversationCounts { get; set; } = [];
+
+    // New business metrics
+    public double AvgConversationsPerDay { get; set; }
+    public double ConversationGrowthPercent { get; set; }
+    public int ActiveBots { get; set; }
+    public int DormantBots { get; set; }
+    public List<HourlyUsage> PeakUsageHours { get; set; } = [];
 }
 
 public class ConversationTrend
@@ -22,4 +29,11 @@ public class BotConversationCount
 {
     public string BotName { get; set; } = string.Empty;
     public int Count { get; set; }
+}
+
+public class HourlyUsage
+{
+    public int Hour { get; set; }
+    public int Count { get; set; }
+    public Dictionary<string, int> ByBot { get; set; } = [];
 }

@@ -7,9 +7,10 @@ interface StatCardProps {
   icon: ReactNode;
   color: string;
   link?: string;
+  subtitle?: string;
 }
 
-export default function StatCard({ title, value, icon, color, link }: StatCardProps) {
+export default function StatCard({ title, value, icon, color, link, subtitle }: StatCardProps) {
   const navigate = useNavigate();
 
   return (
@@ -24,6 +25,7 @@ export default function StatCard({ title, value, icon, color, link }: StatCardPr
       <div className="stat-card-content">
         <span className="stat-card-value">{value}</span>
         <span className="stat-card-title">{title}</span>
+        {subtitle && <span className="stat-card-subtitle">{subtitle}</span>}
       </div>
     </div>
   );

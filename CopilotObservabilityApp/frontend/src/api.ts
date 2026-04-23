@@ -41,8 +41,8 @@ async function cachedFetch<T>(cacheKey: string, url: string): Promise<T> {
 }
 
 export const api = {
-  getDashboardSummary: () =>
-    cachedFetch<DashboardSummary>("dashboard", `${API_BASE}/dashboard/summary`),
+  getDashboardSummary: (days = 30) =>
+    cachedFetch<DashboardSummary>(`dashboard:${days}`, `${API_BASE}/dashboard/summary?days=${days}`),
 
   getBots: (top = 50) =>
     cachedFetch<Bot[]>(`bots:${top}`, `${API_BASE}/bots?top=${top}`),
