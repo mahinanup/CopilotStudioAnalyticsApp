@@ -17,6 +17,7 @@ public interface IDataverseService
     Task<List<AiModel>> GetAiModelsAsync(DataverseSettings creds, int top = 50);
     Task<DashboardSummary> GetDashboardSummaryAsync(DataverseSettings creds, int trendDays = 30);
     Task<UsageMetrics> GetUsageMetricsAsync(DataverseSettings creds, int days = 7, string? botId = null);
+    Task<ConversationTranscript?> FindConversationByNamePrefixAsync(DataverseSettings creds, string namePrefix);
 }
 
 public class DataverseService(IHttpClientFactory httpClientFactory, ILogger<DataverseService> logger) : IDataverseService
@@ -134,6 +135,39 @@ public class DataverseService(IHttpClientFactory httpClientFactory, ILogger<Data
         catch (Exception ex)
         {
             logger.LogError(ex, "Error fetching conversation {Id} from Dataverse", id);
+            return null;
+        }
+    }
+
+    public async Task<ConversationTranscript?> FindConversationByNamePrefixAsync(DataverseSettings creds, string namePrefix)
+    {
+        try
+        {
+            // Escape single quotes for OData string literal, then URL-encode only the value
+            var odataValue = Uri.EscapeDataString(namePrefix.Replace("'", "''"));
+
+            var data = await QueryDataverseAsync(creds,
+                $"conversationtranscripts?$filter=startswith(name,'{odataValue}')" +
+                $"&$select=conversationtranscriptid,name,_bot_conversationtranscriptid_value,conversationstarttime,createdon" +
+                $"&$top=1&$orderby=createdon desc");
+
+            var items = ParseConversationTranscripts(data);
+            if (items.Count > 0)
+                return items[0];
+
+            // Fallback: try contains in case name format differs
+            logger.LogInformation("startswith found 0 results for prefix '{Prefix}', trying contains", namePrefix);
+            data = await QueryDataverseAsync(creds,
+                $"conversationtranscripts?$filter=contains(name,'{odataValue}')" +
+                $"&$select=conversationtranscriptid,name,_bot_conversationtranscriptid_value,conversationstarttime,createdon" +
+                $"&$top=1&$orderby=createdon desc");
+
+            items = ParseConversationTranscripts(data);
+            return items.FirstOrDefault();
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Error finding conversation by name prefix {Prefix}", namePrefix);
             return null;
         }
     }

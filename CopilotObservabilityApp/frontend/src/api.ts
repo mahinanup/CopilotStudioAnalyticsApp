@@ -61,6 +61,9 @@ export const api = {
   getConversationById: (id: string) =>
     fetchJson<ConversationTranscript>(`${API_BASE}/conversations/${id}`),
 
+  searchConversationByNamePrefix: (prefix: string) =>
+    fetchJson<ConversationTranscript>(`${API_BASE}/conversations/search-by-name?prefix=${encodeURIComponent(prefix)}`),
+
   getBotComponents: (top = 100, botId?: string) => {
     const params = new URLSearchParams({ top: top.toString() });
     if (botId) params.set("botId", botId);

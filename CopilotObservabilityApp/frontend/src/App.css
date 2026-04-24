@@ -849,6 +849,21 @@
   text-align: right;
 }
 
+/* ===== Adaptive Card Preview ===== */
+.adaptive-card-preview {
+  background: var(--bg-secondary, #f5f5f5);
+  border-left: 3px solid var(--accent-color, #6366f1);
+  border-radius: 6px;
+  padding: 8px 12px;
+  margin: 2px 0;
+}
+.adaptive-card-line {
+  font-size: 13px;
+  line-height: 1.5;
+  padding: 1px 0;
+  color: var(--text-primary, #1e1e2e);
+}
+
 /* ===== Conversation Sidebar ===== */
 .conv-sidebar {
   display: flex;
@@ -901,6 +916,39 @@
 
 .conv-sidebar-item svg { color: #8b5cf6; }
 
+/* Connected Agent Links */
+.connected-agent-item {
+  flex-wrap: wrap;
+}
+.connected-agent-name {
+  flex: 1;
+  min-width: 0;
+  word-break: break-word;
+}
+.connected-agent-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--accent-color, #6366f1);
+  text-decoration: none;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: rgba(99, 102, 241, 0.08);
+  transition: background 0.15s;
+}
+.connected-agent-link:hover {
+  background: rgba(99, 102, 241, 0.16);
+  text-decoration: none;
+}
+.connected-agent-link svg { color: var(--accent-color, #6366f1) !important; }
+.connected-agent-resolving {
+  font-size: 11px;
+  color: var(--text-muted);
+  font-style: italic;
+}
+
 /* ===== Plan Steps ===== */
 .plan-step {
   padding: 12px 0;
@@ -950,6 +998,70 @@
   gap: 4px;
   font-size: 11px;
   color: var(--text-muted);
+}
+
+.plan-step-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.plan-step-expand {
+  margin-left: auto;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.plan-step-count {
+  font-size: 10px;
+  background: var(--bg-secondary, #f0f0f0);
+  padding: 1px 6px;
+  border-radius: 8px;
+  color: var(--text-muted);
+}
+
+/* ===== Sub-Steps ===== */
+.plan-substeps {
+  margin: 8px 0 2px 24px;
+  border-left: 2px solid var(--border-subtle, #e5e7eb);
+  padding-left: 12px;
+}
+.plan-substep {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 4px 0;
+  font-size: 12px;
+  color: var(--text-secondary, #64748b);
+}
+.plan-substep-icon {
+  flex-shrink: 0;
+  margin-top: 2px;
+  display: flex;
+  align-items: center;
+  color: var(--text-muted);
+}
+.plan-substep-agent .plan-substep-icon { color: #8b5cf6; }
+.plan-substep-variable .plan-substep-icon { color: #f59e0b; }
+.plan-substep-message .plan-substep-icon { color: #6366f1; }
+.plan-substep-user .plan-substep-icon { color: #10b981; }
+.plan-substep-redirect .plan-substep-icon { color: #ec4899; }
+.plan-substep-intent .plan-substep-icon { color: #06b6d4; }
+.plan-substep-input .plan-substep-icon { color: #14b8a6; }
+.plan-substep-content {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.plan-substep-name {
+  font-weight: 500;
+  color: var(--text-primary);
+}
+.plan-substep-detail {
+  color: var(--text-muted);
+  font-size: 11px;
 }
 
 /* ===== Credit / Token Breakdown ===== */

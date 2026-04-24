@@ -34,6 +34,17 @@ public class ConversationsController(IDataverseService dataverseService) : Datav
         return Ok(new { items = transcripts, totalCount });
     }
 
+    [HttpGet("search-by-name")]
+    public async Task<IActionResult> SearchByNamePrefix([FromQuery] string prefix)
+    {
+        if (string.IsNullOrWhiteSpace(prefix)) return BadRequest("prefix is required");
+        var creds = GetCredentialsFromHeaders();
+        if (creds is null) return MissingCredentials();
+        var transcript = await dataverseService.FindConversationByNamePrefixAsync(creds, prefix);
+        if (transcript is null) return NotFound();
+        return Ok(transcript);
+    }
+
     [HttpGet("{id}")]
     public async Task<IActionResult> GetConversationById(string id)
     {
