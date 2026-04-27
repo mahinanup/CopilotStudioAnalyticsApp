@@ -159,6 +159,19 @@ export default function ConversationDetailPage() {
 
   const activities = parsed?.activities ?? [];
   const messages = activities.filter((a) => a.type === "message");
+
+  // Build a map from replyToId → answer text from VariableAssignment traces
+  // so we can recover redacted bot messages
+  const answerByReplyToId: Record<string, string> = {};
+  for (const act of activities) {
+    if (act.valueType === "VariableAssignment") {
+      const v = act.value as Record<string, unknown> | undefined;
+      if (v?.name === "Answer" && typeof v?.newValue === "string" && v.newValue && act.replyToId) {
+        answerByReplyToId[act.replyToId] = v.newValue;
+      }
+    }
+  }
+
   const events = activities.filter(
     (a) => a.type === "event" && a.name && !["startConversation", "ProtocolInfo"].includes(a.name)
   );
@@ -357,7 +370,10 @@ export default function ConversationDetailPage() {
   const userMessages = messages.filter((m) => m.from?.role !== 0 && m.text);
   const estimateTokens = (text: string) => Math.ceil(text.length / 4);
   const inputTokens = userMessages.reduce((sum, m) => sum + estimateTokens(m.text ?? ""), 0);
-  const outputTokens = botMessages.reduce((sum, m) => sum + estimateTokens(m.text ?? ""), 0);
+  const outputTokens = botMessages.reduce((sum, m) => {
+    const text = (m.text === "[REDACTED]" && m.replyToId ? answerByReplyToId[m.replyToId] : undefined) ?? m.text ?? "";
+    return sum + estimateTokens(text);
+  }, 0);
   const totalTokens = inputTokens + outputTokens;
 
   // --- Copilot Studio Credit Estimation ---
@@ -431,7 +447,11 @@ export default function ConversationDetailPage() {
               const adaptiveCard = msg.attachments?.find(
                 (a) => a.contentType === "application/vnd.microsoft.card.adaptive"
               );
-              const hasContent = msg.text || adaptiveCard;
+              // Recover redacted bot messages from VariableAssignment Answer traces
+              const isRedacted = msg.text === "[REDACTED]";
+              const recoveredText = isRedacted && msg.replyToId ? answerByReplyToId[msg.replyToId] : undefined;
+              const displayText = recoveredText ?? msg.text;
+              const hasContent = displayText || adaptiveCard;
               if (!hasContent) return null;
               return (
                 <div key={msg.id ?? i} className={`chat-bubble ${isBot ? "chat-bot" : "chat-user"}`}>
@@ -441,7 +461,7 @@ export default function ConversationDetailPage() {
                   <div className="chat-bubble-body">
                     <div className="chat-bubble-sender">{isBot ? "Bot" : "User"}</div>
                     <div className="chat-bubble-text">
-                      {msg.text || (adaptiveCard?.content && renderAdaptiveCard(adaptiveCard.content))}
+                      {displayText || (adaptiveCard?.content && renderAdaptiveCard(adaptiveCard.content))}
                     </div>
                     {msg.timestamp && (
                       <div className="chat-bubble-time">
